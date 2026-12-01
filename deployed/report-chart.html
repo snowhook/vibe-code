@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>报告图表分析 · VIBE CODE</title>
+<script src="/js/echarts.min.js"></script>
+<style>
+html[data-theme="light"]{
+  --bg:#f6f4f0; --card:#ffffff; --card2:#faf8f4; --line:#e5ddd0; --line2:#d5ccbc;
+  --ink:#22252c; --mut:#77705f; --faint:#a39a86;
+  --red:#c8402f; --red-d:#a03325; --amber:#b07d10; --green:#1d6f4c; --blue:#2d6cdf;
+  --up:#c8402f; --dn:#1d6f4c; --shadow:0 10px 26px -14px rgba(120,80,40,.25);
+  --axis:#c9c1b2; --split:rgba(120,100,60,.12); --tooltip-bg:#fffdf8;
+}
+html[data-theme="dark"]{
+  --bg:#12151c; --card:#1a1e28; --card2:#20242f; --line:#2b303d; --line2:#3a4050;
+  --ink:#e8e6e1; --mut:#9a958a; --faint:#6b6660;
+  --red:#e06050; --red-d:#e8807a; --amber:#d9a83c; --green:#4db384; --blue:#5a8dee;
+  --up:#e06050; --dn:#4db384; --shadow:0 12px 28px -16px rgba(0,0,0,.6);
+  --axis:#3a4050; --split:rgba(255,255,255,.06); --tooltip-bg:#232837;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  background:var(--bg);color:var(--ink);min-height:100vh;transition:background .3s,color .3s}
+a{color:inherit;text-decoration:none}
+.mono{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+
+.hd{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 82%,transparent);
+  border-bottom:1px solid var(--line);padding:14px 26px;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.back{font-size:13px;color:var(--mut);padding:7px 13px;border:1px solid var(--line);
+  border-radius:8px;transition:.2s}
+.back:hover{color:var(--ink);border-color:var(--line2)}
+.title{margin-right:auto}
+.title h1{font-size:19px;font-weight:800;display:flex;align-items:baseline;gap:10px}
+.title h1 .cd{font-size:13px;color:var(--faint);font-weight:600}
+.title .sub{font-size:11.5px;color:var(--mut);margin-top:2px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:4px}
+.badge.buy{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red-d);border:1px solid color-mix(in srgb,var(--red) 35%,transparent)}
+.badge.hold{background:color-mix(in srgb,var(--amber) 12%,transparent);color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 40%,transparent)}
+.badge.sell{background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green);border:1px solid color-mix(in srgb,var(--green) 35%,transparent)}
+.btn{background:var(--card);border:1px solid var(--line);color:var(--ink);
+  padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;font-family:inherit;transition:.2s}
+.btn:hover{border-color:var(--line2);transform:translateY(-1px)}
+#themeBtn{width:40px;padding:8px 0;text-align:center;font-size:16px}
+
+.wrap{max-width:1180px;margin:0 auto;padding:20px 22px 60px}
+
+/* KPI 带 */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 16px;
+  box-shadow:var(--shadow)}
+.kpi .t{font-size:11px;color:var(--mut);letter-spacing:.5px}
+.kpi .v{font-size:20px;font-weight:800;margin-top:4px;font-family:'JetBrains Mono',ui-monospace,monospace}
+.kpi .d{font-size:10.5px;color:var(--faint);margin-top:2px}
+
+/* 图表网格 */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:16px 18px;box-shadow:var(--shadow);grid-column:span 6;animation:fadeUp .4s both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.card.wide{grid-column:span 12}
+.card h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.card h3 .dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.card .hint{font-size:11px;color:var(--faint);margin-bottom:8px}
+.chart{width:100%;height:300px}
+.chart.tall{height:340px}
+
+/* 估值区间带 */
+.band{margin:14px 4px 6px;position:relative}
+.band .segs{display:flex;height:44px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.band .seg{position:relative;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;color:#fff;white-space:nowrap;padding:0 6px;overflow:hidden}
+.band .pointer{position:absolute;top:-10px;bottom:-26px;width:2px;background:var(--ink);z-index:5;
+  transform:translateX(-1px)}
+.band .pointer::before{content:'▼';position:absolute;top:-13px;left:50%;transform:translateX(-50%);
+  font-size:11px;color:var(--ink)}
+.band .plabel{position:absolute;top:52px;transform:translateX(-50%);font-size:11.5px;font-weight:800;
+  color:var(--ink);white-space:nowrap;background:var(--card);padding:1px 7px;border:1px solid var(--line);
+  border-radius:6px;z-index:6}
+.band .ticks{display:flex;justify-content:space-between;margin-top:34px;font-size:10.5px;color:var(--faint);
+  font-family:'JetBrains Mono',ui-monospace,monospace}
+
+/* 数据表 */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:right;color:var(--mut);font-weight:600;padding:8px 10px;border-bottom:1.5px solid var(--line2);
+  white-space:nowrap;font-size:11.5px}
+td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;
+  font-family:'JetBrains Mono',ui-monospace,monospace}
+th:first-child,td:first-child{text-align:left}
+tr:hover td{background:var(--card2)}
+.bar-cell{position:relative;min-width:76px}
+.bar-cell i{position:absolute;left:4px;top:50%;transform:translateY(-50%);height:60%;border-radius:3px;
+  opacity:.22}
+.bar-cell span{position:relative;z-index:1}
+.pos i{background:var(--up)}.pos span{color:var(--up)}
+.neg i{background:var(--dn)}.neg span{color:var(--dn)}
+
+.state{text-align:center;padding:100px 20px;color:var(--mut)}
+.spinner{width:40px;height:40px;border:2.5px solid var(--line);border-top-color:var(--red);
+  border-radius:50%;animation:sp .8s linear infinite;margin:0 auto 16px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ft{text-align:center;color:var(--faint);font-size:11px;margin-top:26px;line-height:1.9}
+.ft a{color:var(--mut);border-bottom:1px dashed var(--line2)}
+@media (max-width:860px){.card{grid-column:span 12}.hd{padding:11px 14px}.wrap{padding:14px 12px 46px}}
+</style>
+</head>
+<body>
+
+<div class="hd">
+  <a class="back" href="/stock-reports.html">← 报告台账</a>
+  <div class="title">
+    <h1 id="stName">加载中… <span class="cd" id="stCode"></span></h1>
+    <div class="sub" id="stSub"></div>
+  </div>
+  <span class="badge na" id="stRating" style="display:none"></span>
+  <a class="btn" id="origLink" style="display:none" target="_blank">查看完整报告</a>
+  <button class="btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
+</div>
+
+<div class="wrap">
+  <div id="kpis" class="kpis" style="display:none"></div>
+  <div id="grid" class="grid" style="display:none"></div>
+  <div id="state" class="state"><div class="spinner"></div><div>正在加载图表数据…</div></div>
+  <div class="ft" id="ft" style="display:none">
+    数据来自该报告的 AI 分析结果（sidecar JSON）· 币种与单位见标题 · 仅供研究参考，不构成投资建议<br>
+    个人 VIBE CODE 模块 · <a href="/">返回门户</a>
+  </div>
+</div>
+
+<script>
+var D=null, CH=[], charts={};
+function $(id){return document.getElementById(id)}
+function esc(s){var d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML}
+function C(v){return (v==null||isNaN(v))?null:Number(v)}
+
+/* ── 主题 ── */
+function th(){return document.documentElement.getAttribute('data-theme')}
+function themeVars(){
+  var cs=getComputedStyle(document.documentElement);
+  var g=function(k){return cs.getPropertyValue(k).trim()};
+  return {ink:g('--ink'),mut:g('--mut'),faint:g('--faint'),line:g('--line'),split:g('--split'),
+    axis:g('--axis'),red:g('--red'),amber:g('--amber'),green:g('--green'),blue:g('--blue'),
+    card:g('--card'),tip:g('--tooltip-bg')};
+}
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  $('themeBtn').textContent=(t==='dark')?'🌙':'☀️';
+}
+function toggleTheme(){
+  var t=th()==='dark'?'light':'dark';
+  try{localStorage.setItem('reportchart-theme',t)}catch(e){}
+  applyTheme(t);
+  if(D)renderAll();
+}
+(function(){
+  var saved=null;
+  try{saved=localStorage.getItem('reportchart-theme')}catch(e){}
+  applyTheme(saved||((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'));
+})();
+window.addEventListener('resize',function(){CH.forEach(function(c){c.resize()})});
+
+/* ── 工具 ── */
+function fmtN(v,d){v=C(v);if(v==null)return'—';return v.toLocaleString('zh-CN',{maximumFractionDigits:d==null?2:d})}
+function fmtPct(v){v=C(v);if(v==null)return'—';return (v>0?'+':'')+v.toFixed(1)+'%'}
+function num(v){v=C(v);if(v==null)return'—';return (v>0?'+':'')+v.toFixed(1)+'%'}
+function mk(title,cls){return '<h3><span class="dot" style="background:'+cls+'"></span>'+title+'</h3>'}
+
+/* ── 加载 ── */
+function f(){
+  var raw=(new URLSearchParams(location.search).get('f')||'');
+  if(!/^[\w\-\.]+\.html$/.test(raw)||raw.indexOf('..')>=0)return null;
+  return raw;
+}
+function fail(t,d){
+  $('state').innerHTML='<div style="font-size:38px;margin-bottom:12px">😕</div><div>'+esc(t)+'</div>'+
+    '<div style="font-size:11.5px;color:var(--faint);margin-top:8px">'+esc(d||'')+'</div>'+
+    '<a class="btn" style="margin:16px auto 0;display:inline-block" href="/stock-reports.html">返回台账</a>';
+}
+function load(){
+  var fn=f();
+  if(!fn){fail('缺少报告参数','请从「AI 股票分析报告」台账点击 图表 进入');return}
+  fetch('stock-reports/'+fn.replace(/\.html$/,'.json'))
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+    .then(function(d){D=d;init()})
+    .catch(function(e){fail('该报告暂无图表数据',String(e&&e.message||e)+(e.message&&String(e.message).indexOf('HTTP')===0?'（旧报告未回填 JSON）':''))});
+}
+
+/* ── 初始化 ── */
+function init(){
+  $('state').style.display='none';
+  var unit=D.unit||'亿元', cur=D.currency||'¥';
+  $('stName').firstChild.textContent=D.name;
+  $('stCode').textContent=(D.code||'')+(D.market==='HK'?' · 港股':D.market==='A'?' · A股':'');
+  $('stSub').textContent='报告生成于 '+(D.gen_time||'—')+(D.backfilled?' · 数据由报告回填':'');
+  var rt=$('stRating');
+  if(D.rating){rt.style.display='';rt.textContent=D.rating;
+    rt.className='badge '+(/买入|逢低|低估/.test(D.rating)?'buy':/高估|卖出/.test(D.rating)?'sell':'hold')}
+  var ol=$('origLink');ol.style.display='';ol.href='stock-reports/'+f();
+
+  var kv=[];
+  kv.push({t:'最新价',v:fmtN(D.price)+' '+cur,d:(D.market==='HK'?'港股':'A股')+' · 每股'});
+  kv.push({t:'总市值',v:fmtN(D.total_mv,0),d:unit});
+  kv.push({t:'PE(TTM)',v:fmtN(D.pe,1),d:'市盈率'});
+  kv.push({t:'PB',v:fmtN(D.pb,2),d:'市净率'});
+  if(D.fcf&&D.fcf.fcf!=null)kv.push({t:'自由现金流',v:fmtN(D.fcf.fcf,0),d:unit+' · '+(D.fcf.date||'')});
+  if(D.scores&&D.scores.total!=null)kv.push({t:'综合评分',v:D.scores.total.toFixed(2)+' / 5',d:'评分卡加权'});
+  $('kpis').innerHTML=kv.map(function(k){return '<div class="kpi"><div class="t">'+k.t+'</div><div class="v">'+k.v+'</div><div class="d">'+esc(k.d)+'</div></div>'}).join('');
+  $('kpis').style.display='';
+  renderAll();
+  $('ft').style.display='';
+}
+
+/* ── 图表构建 ── */
+function mkEl(id,title,cls,hint,tall){
+  var el=document.createElement('div');
+  el.className='card';
+  el.innerHTML=mk(title,cls)+'<div class="hint">'+hint+'</div><div id="'+id+'" class="chart'+(tall?' tall':'')+'"></div>';
+  $('grid').appendChild(el);
+  return el;
+}
+function makeChart(id,opt){
+  var c=echarts.init($(id));
+  c.setOption(opt);
+  CH.push(c);
+  return c;
+}
+function baseOpt(){
+  var v=themeVars();
+  return {textStyle:{color:v.ink},
+    tooltip:{trigger:'axis',backgroundColor:v.tip,borderColor:v.line,textStyle:{color:v.ink},
+      axisPointer:{type:'cross',crossStyle:{color:v.faint}}},
+    legend:{textStyle:{color:v.mut},top:0,icon:'roundRect',itemWidth:14,itemHeight:8},
+    grid:{left:52,right:56,top:38,bottom:28,containLabel:false}};
+}
+function axisX(data){var v=themeVars();return{type:'category',data:data,axisLine:{lineStyle:{color:v.axis}},axisTick:{show:false},axisLabel:{color:v.mut}}}
+function axisY(name,extra){var v=themeVars();
+  return Object.assign({type:'value',name:name,nameTextStyle:{color:v.faint,fontSize:10},
+    axisLine:{show:false},axisTick:{show:false},axisLabel:{color:v.mut,fontSize:10.5},
+    splitLine:{lineStyle:{color:v.split}}},extra||{})}
+
+function renderAll(){
+  CH.forEach(function(c){c.dispose()});
+  CH=[];$('grid').innerHTML='';
+  var v=themeVars();
+  var Y=(D.years||[]).filter(function(x){return x.year});
+  var unit=D.unit||'亿元';
+
+  /* 1. 营收与净利润 + 增速双轴 */
+  if(Y.length){
+    mkEl('c1','营收与净利润趋势','var(--red)','柱=金额（'+unit+'）· 线=同比增速（%）');
+    var o=baseOpt();
+    o.xAxis=axisX(Y.map(function(x){return x.year}));
+    o.yAxis=[axisY(unit),axisY('%',{splitLine:{show:false}})];
+    o.series=[
+      {name:'营业收入',type:'bar',data:Y.map(function(x){return C(x.revenue)}),barWidth:'26%',
+        itemStyle:{color:v.red,borderRadius:[4,4,0,0],opacity:.88}},
+      {name:'净利润',type:'bar',data:Y.map(function(x){return C(x.profit)}),barWidth:'26%',
+        itemStyle:{color:v.amber,borderRadius:[4,4,0,0],opacity:.88}},
+      {name:'营收增速',type:'line',yAxisIndex:1,data:Y.map(function(x){return C(x.rev_yoy)}),
+        symbol:'circle',symbolSize:7,lineStyle:{width:2,color:v.blue},itemStyle:{color:v.blue}},
+      {name:'利润增速',type:'line',yAxisIndex:1,data:Y.map(function(x){return C(x.prof_yoy)}),
+        symbol:'circle',symbolSize:7,lineStyle:{width:2,type:'dashed',color:v.green},itemStyle:{color:v.green}}
+    ];
+    makeChart('c1',o);
+  }
+
+  /* 2. 盈利与偿债质量 */
+  if(Y.length){
+    mkEl('c2','盈利能力与偿债','var(--blue)','毛利率 / 净利率 / ROE / 资产负债率（%）');
+    var o2=baseOpt();
+    o2.xAxis=axisX(Y.map(function(x){return x.year}));
+    o2.yAxis=axisY('%');
+    function lser(nm,key,color,dash){return{name:nm,type:'line',smooth:true,symbol:'circle',symbolSize:6,
+      data:Y.map(function(x){return C(x[key])}),lineStyle:{width:2.2,color:color,type:dash?'dashed':'solid'},
+      itemStyle:{color:color}}}
+    o2.series=[lser('毛利率','gross',v.red),lser('净利率','netm',v.amber),lser('ROE','roe',v.blue),lser('资产负债率','debt',v.green,true)];
+    makeChart('c2',o2);
+  }
+
+  /* 3. DCF 三情景 */
+  var SC=(D.scenarios||[]);
+  if(SC.length){
+    mkEl('c3','DCF 三情景内在价值','var(--amber)','柱=每股内在价值（'+(D.currency==='HK$'?'港元':'元')+'/股）· 虚线=现价 '+fmtN(D.price));
+    var o3=baseOpt();
+    o3.tooltip={trigger:'item',backgroundColor:themeVars().tip,borderColor:themeVars().line,textStyle:{color:themeVars().ink}};
+    o3.xAxis=axisX(SC.map(function(x){return x.label+'（'+(x.growth||'')+'）'}));
+    o3.yAxis=axisY('每股价值');
+    o3.series=[{name:'内在价值',type:'bar',barWidth:'42%',
+      data:SC.map(function(x){return {value:C(x.value),itemStyle:{
+        color:x.value!=null&&D.price!=null&&x.value>=D.price?themeVars().red:themeVars().green,
+        borderRadius:[5,5,0,0],opacity:.9}}}),
+      label:{show:true,position:'top',color:themeVars().mut,fontSize:11,
+        formatter:function(p){var s=SC[p.dataIndex];return (p.value!=null?p.value.toFixed(0):'—')+(s&&s.margin!=null?'\n边际 '+(s.margin>0?'+':'')+s.margin.toFixed(0)+'%':'')}},
+      markLine:D.price!=null?{symbol:'none',lineStyle:{color:themeVars().amber,type:'dashed',width:1.6},
+        label:{formatter:'现价 '+fmtN(D.price),color:themeVars().amber,fontSize:10.5},
+        data:[{yAxis:D.price}]}:undefined
+    }];
+    makeChart('c3',o3);
+  }
+
+  /* 4. 评分雷达 */
+  var SI=(D.scores&&D.scores.items)||[];
+  if(SI.length>=3){
+    mkEl('c4','综合评分卡','var(--green)','五维评分（满分 5）· 合计 '+((D.scores.total!=null)?D.scores.total.toFixed(2):'—')+' / 5',true);
+    var tv=themeVars();
+    var o4=baseOpt();
+    o4.grid=undefined;o4.legend={show:true,top:0,textStyle:{color:tv.mut}};
+    o4.tooltip={backgroundColor:tv.tip,borderColor:tv.line,textStyle:{color:tv.ink},
+      formatter:function(p){return (p.value||[]).map(function(v,i){return SI[i]?SI[i].dim+' '+v:''}).filter(Boolean).join('<br>')}};
+    function wnorm(x){var w=x.weight;if(w==null)return '?';if(w<=1)w=w*100;return Math.round(w)}
+    o4.radar={indicator:SI.map(function(x){return {name:x.dim+' ×'+wnorm(x)+'%',max:5}}),
+      center:['50%','56%'],radius:'62%',
+      axisName:{color:tv.mut,fontSize:11},
+      splitLine:{lineStyle:{color:tv.split}},splitArea:{show:false},
+      axisLine:{lineStyle:{color:tv.axis}}};
+    o4.series=[{type:'radar',symbol:'circle',symbolSize:5,
+      data:[{value:SI.map(function(x){return C(x.score)||0}),name:'评分',
+        lineStyle:{color:tv.red,width:2.2},itemStyle:{color:tv.red},
+        areaStyle:{color:tv.red,opacity:.16}}]}];
+    makeChart('c4',o4);
+  }
+
+  /* 5. 估值区间带 */
+  var Z=D.zones||{};
+  if(Z.pes!=null&&Z.opt!=null&&D.price!=null){
+    var el=document.createElement('div');el.className='card wide';
+    el.innerHTML=mk('估值区间与现价位置','var(--blue)','深度低估 '+Z.pes+' ｜ 中性 '+Z.neu+' ｜ 乐观 '+Z.opt+'（'+(D.currency==='HK$'?'港元':'元')+'/股）');
+    var lo=Math.min(Z.pes,D.price)*0.85, hi=Math.max(Z.opt,D.price)*1.15;
+    var pos=function(x){return Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100))};
+    var segs=[['深度低估',lo,Z.pes,'#1d6f4c'],['合理偏低',Z.pes,Z.neu,'#7ba05b'],['合理偏高',Z.neu,Z.opt,'#d9a83c'],['高估',Z.opt,hi,'#c8402f']];
+    var html='<div class="band"><div class="segs">';
+    segs.forEach(function(s){var w=pos(s[2])-pos(s[1]);if(w<=0.4)return;
+      html+='<div class="seg" style="width:'+w+'%;background:'+s[3]+'">'+s[0]+' '+s[1].toFixed(0)+'~'+s[2].toFixed(0)+'</div>'});
+    html+='</div><div class="pointer" style="left:'+pos(D.price)+'%"></div>'+
+      '<div class="plabel" style="left:'+pos(D.price)+'%">现价 '+fmtN(D.price)+'</div>';
+    html+='<div class="ticks"><span>'+lo.toFixed(0)+'</span><span>'+hi.toFixed(0)+'</span></div></div>';
+    el.innerHTML+=html;
+    $('grid').appendChild(el);
+  }
+
+  /* 6. 历史财务明细表 */
+  if(Y.length){
+    var el2=document.createElement('div');el2.className='card wide';
+    el2.innerHTML=mk('历史财务明细','var(--red)','涨跌遵循 A 股惯例（红涨绿跌）· 金额单位 '+unit);
+    function bc(v){if(v==null)return '<td class="bar-cell">—</td>';
+      var cl=v>=0?'pos':'neg',w=Math.min(100,Math.abs(v));
+      return '<td class="bar-cell '+cl+'"><i style="width:'+w+'%"></i><span>'+num(v)+'</span></td>'}
+    var t='<table><thead><tr><th>年份</th><th>营收</th><th>营收增速</th><th>净利润</th><th>利润增速</th><th>毛利率</th><th>净利率</th><th>ROE</th><th>负债率</th></tr></thead><tbody>';
+    Y.forEach(function(x){
+      t+='<tr><td>'+esc(x.year)+'</td>'+
+        '<td>'+fmtN(x.revenue)+'</td>'+bc(C(x.rev_yoy))+
+        '<td>'+fmtN(x.profit)+'</td>'+bc(C(x.prof_yoy))+
+        '<td>'+num(C(x.gross)).replace('+','')+'</td>'+
+        '<td>'+num(C(x.netm)).replace('+','')+'</td>'+
+        '<td>'+num(C(x.roe)).replace('+','')+'</td>'+
+        '<td>'+num(C(x.debt)).replace('+','')+'</td></tr>';
+    });
+    t+='</tbody></table>';
+    el2.innerHTML+=t;
+    $('grid').appendChild(el2);
+  }
+  $('grid').style.display='';
+  CH.forEach(function(c){c.resize()});
+}
+
+load();
+</script>
+</body>
+</html>

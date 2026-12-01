@@ -121,6 +121,7 @@ def reports_list():
                 'rating': '',
             }
         item.setdefault('ts', mtime_ms)
+        item['chart'] = os.path.exists(os.path.join(REPORTS_DIR, fn[:-5] + '.json'))
         items.append(item)
     items.sort(key=lambda x: x.get('ts', 0), reverse=True)
     return {'ok': True, 'reports': items}
@@ -170,6 +171,7 @@ def reports_generate(code, market):
         conn.commit()
         conn.close()
     _publish(item['filename'])
+    _publish(item['filename'][:-5] + '.json')
     return {'ok': True, 'report': item}
 
 
@@ -179,7 +181,13 @@ def reports_delete(filename):
     fp = os.path.join(REPORTS_DIR, filename)
     if os.path.exists(fp):
         os.remove(fp)
-    for suffix in ('.html', '.pdf'):
+    src_json = fp[:-5] + '.json'
+    if os.path.exists(src_json):
+        try:
+            os.remove(src_json)
+        except OSError:
+            pass
+    for suffix in ('.html', '.pdf', '.json'):
         pub = os.path.join(REPORTS_PUBLISH_DIR, filename[:-5] + suffix)
         if os.path.exists(pub):
             try:

@@ -1024,6 +1024,46 @@ def main():
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write(html)
 
+    # 4.5 图表数据 sidecar（report-chart.html 可视化页数据源；失败不影响报告主体）
+    try:
+        is_hk = args.market == 'HK'
+        cur, unit = ('HK$', '亿港元') if is_hk else ('¥', '亿元')
+        yrs = []
+        for x in fins:
+            ym = re.search(r'(\d{4})', str(x.get('year', '')))
+            yrs.append({'year': ym.group(1) if ym else str(x.get('year', '')),
+                        'revenue': x.get('_revenue'), 'profit': x.get('_net_profit'),
+                        'rev_yoy': x.get('_revenue_yoy'), 'prof_yoy': x.get('_profit_yoy'),
+                        'gross': x.get('_gross_margin'), 'netm': x.get('_net_margin'),
+                        'roe': x.get('_roe'), 'debt': x.get('_debt_ratio')})
+        _sc = analysis['scores']
+        chart = {
+            'code': code, 'name': name, 'market': args.market,
+            'currency': cur, 'unit': unit, 'gen_time': gen_time,
+            'price': round(price, 2), 'rating': rating,
+            'pe': quote.get('pe'), 'pb': quote.get('pb'), 'total_mv': quote.get('total_mv'),
+            'fcf': ({'date': cf['date'], 'op_cf': round(cf['op_cf'], 2),
+                     'capex': round(cf['capex'], 2), 'fcf': round(cf['fcf'], 2)} if cf else None),
+            'years': yrs,
+            'quarter': {'period': quarter.get('period', ''),
+                        'revenue': parse_yi(quarter.get('revenue')),
+                        'rev_yoy': parse_pct(quarter.get('revenue_yoy')),
+                        'profit': parse_yi(quarter.get('net_profit')),
+                        'prof_yoy': parse_pct(quarter.get('profit_yoy')),
+                        'gross': parse_pct(quarter.get('gross_margin'))},
+            'scenarios': [{'label': x['label'], 'value': round(x['value'], 2),
+                           'margin': round(x['margin'], 1), 'growth': x['growth_desc'],
+                           'discount': x['discount'], 'terminal': x['terminal']} for x in scenarios],
+            'scores': {'total': round(sum(_sc.get(k, 0) * WEIGHTS.get(k, 0) for k in WEIGHTS), 2),
+                       'items': [{'dim': k, 'weight': round(WEIGHTS[k] * 100), 'score': _sc.get(k)} for k in WEIGHTS]},
+            'zones': {'pes': round(scenarios[2]['value'], 2), 'neu': round(scenarios[1]['value'], 2),
+                      'opt': round(scenarios[0]['value'], 2)},
+        }
+        with open(os.path.join(REPORT_DIR, filename[:-5] + '.json'), 'w', encoding='utf-8') as f:
+            json.dump(chart, f, ensure_ascii=False)
+    except Exception as e:
+        print(f'chart sidecar failed: {e}', file=sys.stderr)
+
     # 5. 输出元信息
     meta = {
         'ok': True,
