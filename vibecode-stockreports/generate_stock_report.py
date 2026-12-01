@@ -12,26 +12,35 @@ os.makedirs(REPORT_DIR, exist_ok=True)
 
 # ── 行情(腾讯接口,稳定)──────────────────────────────────────────────
 def get_quote(code, market):
+    """腾讯行情，候选 symbol 依次回退：市场下拉选错(如 5位港股码选了A股)也能自动命中"""
     import urllib.request
-    prefix = 'sh' if code.startswith('6') or market == 'SH' else ('hk' if market == 'HK' else 'sz')
     if market == 'HK':
-        symbol = 'hk' + code.zfill(5)
+        cands = ['hk' + code.zfill(5), ('sh' if code.startswith('6') else 'sz') + code]
+    elif market == 'SH':
+        cands = ['sh' + code, 'sz' + code, 'hk' + code.zfill(5)]
     else:
-        symbol = prefix + code
-    url = f'http://qt.gtimg.cn/q={symbol}'
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    raw = urllib.request.urlopen(req, timeout=15).read()
-    try:
-        line = raw.decode('gbk')
-    except:
-        line = raw.decode('utf-8', errors='replace')
-    line = line.strip()
-    if '="' in line:
-        line = line.split('="', 1)[1]
-    line = line.rstrip('";')
-    p = line.split('~')
-    if len(p) < 50:
-        raise ValueError(f'行情解析失败: 字段数 {len(p)}')
+        cands = [('sh' if code.startswith('6') else 'sz') + code, 'hk' + code.zfill(5)]
+    for symbol in cands:
+        try:
+            url = f'http://qt.gtimg.cn/q={symbol}'
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            raw = urllib.request.urlopen(req, timeout=15).read()
+            try:
+                line = raw.decode('gbk')
+            except:
+                line = raw.decode('utf-8', errors='replace')
+            line = line.strip()
+            if '="' in line:
+                line = line.split('="', 1)[1]
+            line = line.rstrip('";')
+            p = line.split('~')
+        except Exception:
+            continue
+        if len(p) < 50:
+            continue  # v_pv_none_match 等无此代码
+        break
+    else:
+        raise ValueError('未找到该代码行情: %s(%s)。请确认代码正确——5位数字=港股，6位数字=A股，市场选错已自动纠正' % (code, market))
     def f(i, d=0.0):
         try: return float(p[i])
         except: return d
@@ -195,10 +204,11 @@ def _get_cashflow_hk(code):
     df = ak.stock_financial_hk_report_em(stock=code, symbol='现金流量表', indicator='年度')
     if df is None or df.empty:
         return None
-    dates = [d for d in df['REPORT_DATE'].astype(str).unique() if '12-31' in d]
+    # 港股财年多样(腾讯12-31/阿里3-31)，indicator='年度'已只含年报，直接取最新一期
+    dates = sorted({d[:10] for d in df['REPORT_DATE'].astype(str).unique()})
     if not dates:
         return None
-    latest = sorted(dates)[-1]
+    latest = dates[-1]
     d = df[df['REPORT_DATE'].astype(str).str.startswith(latest)]
 
     def item(codes):
@@ -964,6 +974,12 @@ def main():
     args = ap.parse_args()
     code = args.code.strip()
 
+    # 代码位数与市场自动纠偏：5位数字=港股，6位数字=A股（下拉框选错也能救回）
+    if re.fullmatch(r'\d{5}', code) and args.market != 'HK':
+        args.market = 'HK'
+    elif re.fullmatch(r'\d{6}', code) and args.market == 'HK':
+        args.market = 'A'
+
     gen_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     ts = int(time.time() * 1000)
 
@@ -983,7 +999,11 @@ def main():
             quote['pb'] = round(quote['price'] / _bps, 2)
 
     # 3. DCF 三情景
-    fcf = cf['fcf'] if cf and cf['fcf'] > 0 else 5.0  # 兜底
+    if cf and cf['fcf'] > 0:
+        fcf = cf['fcf']
+    else:
+        _np = fins[-1].get('_net_profit') if fins else None
+        fcf = round(_np * 0.8, 2) if _np and _np > 0 else 5.0  # 现金流缺失→按最新净利8折近似
     shares = quote['total_mv'] / quote['price'] if quote['price'] else 1  # 亿股
     net_debt = 0.0
     price = quote['price']

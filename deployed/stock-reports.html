@@ -379,6 +379,13 @@ async function load(){
   render();renderTape();
 }
 load();
+
+/* 输入代码时自动纠偏市场下拉：5位数字→港股，6位→A股 */
+$('codeInput').addEventListener('input',function(){
+  var v=this.value.trim();
+  if(/^\d{5}$/.test(v)&&$('marketSel').value!=='HK'){$('marketSel').value='HK';toast('5位数字代码，已自动切换为港股')}
+  else if(/^\d{6}$/.test(v)&&$('marketSel').value==='HK'){$('marketSel').value='A';toast('6位数字代码，已自动切换为A股')}
+});
 </script>
 <!-- wb-auth-guard:start -->
 <script>
