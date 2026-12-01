@@ -101,7 +101,7 @@ body::before{
 .sec-hd .note{font-size:12px;color:var(--mut)}
 
 .ledger{background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:0 3px 14px rgba(60,50,30,.06)}
-.lrow{display:grid;grid-template-columns:1.6fr 1fr 0.9fr 1.1fr 0.7fr 1.2fr 1fr;gap:12px;align-items:center;
+.lrow{display:grid;grid-template-columns:1.5fr .95fr .8fr 1fr .6fr 1.05fr 1.5fr;gap:12px;align-items:center;
   padding:15px 20px;border-bottom:1px solid var(--line);transition:background .15s, transform .15s;
   animation:rowIn .5s cubic-bezier(.2,.7,.3,1) both}
 @keyframes rowIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
@@ -119,9 +119,9 @@ body::before{
 .num{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .num .lbl{display:block;font-size:10px;color:#b3a995;letter-spacing:.5px}
 .gtime{font-family:var(--mono);font-size:12px;color:var(--mut)}
-.acts{display:flex;gap:8px;justify-content:flex-end}
-.abtn{font-size:12px;padding:6px 14px;border-radius:4px;cursor:pointer;border:1px solid var(--line2);
-  background:#fff;color:var(--ink);transition:all .14s;font-family:var(--sans)}
+.acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
+.abtn{font-size:11.5px;padding:6px 9px;border-radius:4px;cursor:pointer;border:1px solid var(--line2);
+  background:#fff;color:var(--ink);transition:all .14s;font-family:var(--sans);white-space:nowrap;flex-shrink:0}
 .abtn.open{border-color:var(--red);color:var(--red-d)}
 .abtn.open:hover{background:var(--red);color:#fff}
 .abtn.chart{border-color:#2d6cdf;color:#2d6cdf;font-weight:600}
@@ -129,6 +129,9 @@ body::before{
 .abtn.pdf{border-color:#8a6d1d;color:#8a6d1d;font-weight:600}
 .abtn.pdf:hover:not(:disabled){background:#b07d10;border-color:#b07d10;color:#fff}
 .abtn.pdf:disabled{opacity:.55;cursor:wait}
+.abtn.refresh{border-color:var(--amber);color:var(--amber)}
+.abtn.refresh:hover{background:var(--amber);border-color:var(--amber);color:#fff}
+.gtime .stale{display:block;font-size:10px;color:var(--amber);margin-top:1px;font-family:var(--sans)}
 .abtn.del:hover{border-color:var(--green);color:var(--green)}
 .empty{padding:60px 20px;text-align:center;color:var(--mut)}
 .empty .big{font-size:40px;margin-bottom:12px;opacity:.5}
@@ -283,16 +286,18 @@ function render(){
   reports.forEach(function(r,i){
     var price=r.price!=null?Number(r.price).toFixed(2):'--';
     var pe=r.pe!=null&&r.pe!==''?Number(r.pe).toFixed(1):'--';
+    var stale=(Date.now()-(r.ts||0))>7*86400000;
     h+='<div class="lrow data" style="animation-delay:'+(i*0.05)+'s" onclick="openReport(\''+esc(r.filename)+'\')">'
       +'<div class="stock"><div class="code">'+esc(r.code)+'</div><div class="nm">'+esc(r.name||'')+'</div></div>'
       +'<div><span class="rating '+ratingClass(r.rating)+'">'+esc(r.rating||'—')+'</span></div>'
       +'<div class="num">'+price+'<span class="lbl">现价(元)</span></div>'
       +'<div class="num">'+esc(r.value_range||'--')+'<span class="lbl">内在价值(元)</span></div>'
       +'<div class="num">'+pe+'<span class="lbl">PE(TTM)</span></div>'
-      +'<div class="gtime">'+fmtTime(r.ts)+'</div>'
+      +'<div class="gtime">'+fmtTime(r.ts)+(stale?'<span class="stale">数据已过期</span>':'')+'</div>'
       +'<div class="acts">'
       +'<button class="abtn open" onclick="event.stopPropagation();openReport(\''+esc(r.filename)+'\')">打开</button>'
       +(r.chart?'<button class="abtn chart" onclick="event.stopPropagation();openChart(\''+esc(r.filename)+'\')">📊 图表</button>':'')
+      +'<button class="abtn refresh" onclick="event.stopPropagation();refreshReport(\''+esc(r.code)+'\',\''+esc(r.market||'A')+'\')">🔄 刷新</button>'
       +'<button class="abtn pdf" id="pdfbtn-'+esc(r.filename)+'" onclick="event.stopPropagation();downloadPdf(\''+esc(r.filename)+'\',\''+esc(r.code)+'\')">⬇ PDF</button>'
       +'<button class="abtn del" onclick="event.stopPropagation();delReport(\''+esc(r.filename)+'\',\''+esc(r.code)+'\')">删除</button>'
       +'</div></div>';
@@ -301,6 +306,13 @@ function render(){
 }
 
 function openReport(fn){window.open('stock-reports/'+fn,'_blank')}
+function openChart(fn){window.open('report-chart.html?f='+encodeURIComponent(fn),'_blank')}
+function refreshReport(code,market){
+  if(generating){toast('⏳ 已有报告正在生成，请稍候');return}
+  $('codeInput').value=code;
+  $('marketSel').value=(market==='HK'?'HK':'A');
+  generate();
+}
 function openChart(fn){window.open('report-chart.html?f='+encodeURIComponent(fn),'_blank')}
 
 var pdfBusy={};

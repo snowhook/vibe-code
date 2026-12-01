@@ -1077,6 +1077,7 @@ def main():
         'pe': quote['pe'],
         'pb': quote['pb'],
         'total_mv': quote['total_mv'],
+        'market': args.market,
         'fcf': round(fcf, 2),
         'value_range': f"{scenarios[2]['value']:.1f}~{scenarios[0]['value']:.1f}",
     }

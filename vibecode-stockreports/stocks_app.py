@@ -121,6 +121,7 @@ def reports_list():
                 'rating': '',
             }
         item.setdefault('ts', mtime_ms)
+        item.setdefault('market', 'HK' if len(re.sub(r"\D", "", str(item.get('code', '')))) == 5 else 'A')
         item['chart'] = os.path.exists(os.path.join(REPORTS_DIR, fn[:-5] + '.json'))
         items.append(item)
     items.sort(key=lambda x: x.get('ts', 0), reverse=True)
@@ -161,6 +162,7 @@ def reports_generate(code, market):
         'pb': meta.get('pb'),
         'total_mv': meta.get('total_mv'),
         'value_range': meta.get('value_range', ''),
+        'market': meta.get('market') or ('HK' if len(re.sub(r"\D", "", code)) == 5 else 'A'),
     }
     with _db_lock:
         conn = get_conn()
