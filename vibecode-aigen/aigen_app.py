@@ -97,6 +97,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
             if not self._require_token(body, 'aigen'):
                 return
+        else:
+            # 云端 API 配置含各厂商 Key：读也要口令，避免裸 GET 就能拖走密钥
+            if subpath.startswith('/app-config') and not self._require_token({}, 'aigen'):
+                return
         try:
             status, payload = aigen_store.dispatch(method, subpath, query, body)
             self.send_json(payload, status)

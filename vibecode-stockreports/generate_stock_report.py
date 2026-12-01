@@ -73,8 +73,77 @@ def parse_num(s):
     try: return float(s)
     except: return None
 
-# ── 财务数据(akshare 同花顺摘要)──────────────────────────────────────
-def get_financials(code):
+# ── 财务数据(A股:同花顺摘要 / 港股:东财HK接口)─────────────────────────
+def _hk_num(v):
+    try:
+        f = float(v)
+        return None if f != f else f
+    except (TypeError, ValueError):
+        return None
+
+def _hk_yi(v):
+    f = _hk_num(v)
+    return round(f / 1e8, 4) if f is not None else None
+
+def _fmt_yi(v):
+    x = _hk_yi(v)
+    return f'{x:.2f}亿' if x is not None else '—'
+
+def _fmt_pct(v):
+    x = _hk_num(v)
+    return f'{x:.2f}%' if x is not None else '—'
+
+def _get_financials_hk(code):
+    """港股年度财务(东财 analysis_indicator,币种HKD,降序取前6年翻成升序,
+    fins[-1]=最新——与THS返回顺序约定一致)"""
+    import akshare as ak
+    df = ak.stock_financial_hk_analysis_indicator_em(symbol=code, indicator='年度')
+    if df is None or df.empty:
+        raise ValueError('未获取到港股财务数据(代码应为5位数字,如00700)')
+    rows = []
+    for _, r in df.head(6).iloc[::-1].iterrows():
+        rows.append({
+            'year': str(r.get('REPORT_DATE', ''))[:10],
+            'revenue': _fmt_yi(r.get('OPERATE_INCOME')),
+            'revenue_yoy': _fmt_pct(r.get('OPERATE_INCOME_YOY')),
+            'net_profit': _fmt_yi(r.get('HOLDER_PROFIT')),
+            'profit_yoy': _fmt_pct(r.get('HOLDER_PROFIT_YOY')),
+            'deduct_profit': '—',
+            'gross_margin': _fmt_pct(r.get('GROSS_PROFIT_RATIO')),
+            'net_margin': _fmt_pct(r.get('NET_PROFIT_RATIO')),
+            'roe': _fmt_pct(r.get('ROE_AVG')),
+            'debt_ratio': _fmt_pct(r.get('DEBT_ASSET_RATIO')),
+            'current_ratio': _fmt_pct(r.get('CURRENT_RATIO')),
+            'quick_ratio': '—',
+            'equity_ratio': '—',
+            'ar_days': '—',
+            'inv_days': '—',
+            'eps': str(r.get('BASIC_EPS', '') or '—'),
+            'bps': str(r.get('BPS', '') or '—'),
+            'ocf_ps': str(r.get('PER_NETCASH_OPERATE', '') or '—'),
+            '_revenue': _hk_yi(r.get('OPERATE_INCOME')),
+            '_net_profit': _hk_yi(r.get('HOLDER_PROFIT')),
+            '_deduct': None,
+            '_revenue_yoy': _hk_num(r.get('OPERATE_INCOME_YOY')),
+            '_profit_yoy': _hk_num(r.get('HOLDER_PROFIT_YOY')),
+            '_gross_margin': _hk_num(r.get('GROSS_PROFIT_RATIO')),
+            '_net_margin': _hk_num(r.get('NET_PROFIT_RATIO')),
+            '_roe': _hk_num(r.get('ROE_AVG')),
+            '_debt_ratio': _hk_num(r.get('DEBT_ASSET_RATIO')),
+            '_current_ratio': _hk_num(r.get('CURRENT_RATIO')),
+            '_quick_ratio': None,
+            '_equity_ratio': None,
+            '_ar_days': None,
+            '_inv_days': None,
+            '_bps': _hk_num(r.get('BPS')),
+            '_ocf_ps': _hk_num(r.get('PER_NETCASH_OPERATE')),
+            '_eps': _hk_num(r.get('BASIC_EPS')),
+        })
+    return rows
+
+def get_financials(code, market='A'):
+    if market == 'HK':
+        return _get_financials_hk(code)
     import akshare as ak
     df = ak.stock_financial_abstract_ths(symbol=code, indicator='按年度')
     rows = []
@@ -119,8 +188,38 @@ def get_financials(code):
         })
     return rows
 
-def get_cashflow(code):
-    """返回最近年报的经营现金流、资本开支、FCF(亿元)"""
+def _get_cashflow_hk(code):
+    """港股年报现金流(东财长表 STD_ITEM_CODE):003999经营净额 - (005005购建固定
+    + 005007购建无形) = FCF;金额HKD → 亿。报表无'经营活动'字样条目,别按中文关键词找"""
+    import akshare as ak
+    df = ak.stock_financial_hk_report_em(stock=code, symbol='现金流量表', indicator='年度')
+    if df is None or df.empty:
+        return None
+    dates = [d for d in df['REPORT_DATE'].astype(str).unique() if '12-31' in d]
+    if not dates:
+        return None
+    latest = sorted(dates)[-1]
+    d = df[df['REPORT_DATE'].astype(str).str.startswith(latest)]
+
+    def item(codes):
+        out = 0.0
+        for x in d[d['STD_ITEM_CODE'].astype(str).isin(codes)]['AMOUNT']:
+            try:
+                f = float(x)
+                if f == f:
+                    out += f
+            except (TypeError, ValueError):
+                pass
+        return out
+
+    op = item(['003999']) / 1e8
+    cap = item(['005005', '005007']) / 1e8
+    return {'date': latest[:10], 'op_cf': op, 'capex': cap, 'fcf': op - cap}
+
+def get_cashflow(code, market='A'):
+    """返回最近年报的经营现金流、资本开支、FCF(A股亿元/港股亿港元)"""
+    if market == 'HK':
+        return _get_cashflow_hk(code)
     import akshare as ak
     sym = ('SZ' if code.startswith(('0', '3')) else 'SH') + code
     df = ak.stock_cash_flow_sheet_by_report_em(symbol=sym)
@@ -133,7 +232,22 @@ def get_cashflow(code):
             return {'date': d[:10], 'op_cf': op, 'capex': cap, 'fcf': op - cap}
     return None
 
-def get_latest_quarter(code):
+def _get_latest_quarter_hk(code):
+    import akshare as ak
+    df = ak.stock_financial_hk_analysis_indicator_em(symbol=code, indicator='单季度报表')
+    r = df.iloc[0]  # 东财降序,首行即最新季度
+    return {
+        'period': str(r.get('REPORT_DATE', ''))[:10],
+        'revenue': _fmt_yi(r.get('OPERATE_INCOME')),
+        'revenue_yoy': _fmt_pct(r.get('OPERATE_INCOME_YOY')),
+        'net_profit': _fmt_yi(r.get('HOLDER_PROFIT')),
+        'profit_yoy': _fmt_pct(r.get('HOLDER_PROFIT_YOY')),
+        'gross_margin': _fmt_pct(r.get('GROSS_PROFIT_RATIO')),
+    }
+
+def get_latest_quarter(code, market='A'):
+    if market == 'HK':
+        return _get_latest_quarter_hk(code)
     import akshare as ak
     df = ak.stock_financial_abstract_ths(symbol=code, indicator='按单季度')
     r = df.tail(1).iloc[0]
@@ -664,7 +778,10 @@ def build_markdown(code, market, quote, fins, cf, quarter, scenarios, rating, ra
 
     L = []
     L.append(f"# {name}({code})价值投资分析报告\n")
-    L.append(f"> 数据源:AKShare(同花顺财务摘要)+ 腾讯行情 | 最新财报:{esc(quarter.get('period',''))} | 分析框架:《股市真规则》帕特·多尔西(晨星标准)\n")
+    if market == 'HK':
+        L.append(f"> 数据源:AKShare(东方财富港股财务)+ 腾讯行情 | **币种:港元(HKD),文中金额单位均为亿港元** | 最新财报:{esc(quarter.get('period',''))} | 分析框架:《股市真规则》帕特·多尔西(晨星标准)\n")
+    else:
+        L.append(f"> 数据源:AKShare(同花顺财务摘要)+ 腾讯行情 | 最新财报:{esc(quarter.get('period',''))} | 分析框架:《股市真规则》帕特·多尔西(晨星标准)\n")
     L.append("> **免责声明:本报告由 AI 基于公开数据自动生成,仅供研究参考,不构成任何投资建议。**\n")
 
     # 执行摘要
@@ -855,9 +972,15 @@ def main():
     name = quote['name']
 
     # 2. 财务
-    fins = get_financials(code)
-    cf = get_cashflow(code)
-    quarter = get_latest_quarter(code)
+    fins = get_financials(code, args.market)
+    cf = get_cashflow(code, args.market)
+    quarter = get_latest_quarter(code, args.market)
+
+    # 港股行情第46位是英文公司名(pb解析成0),改由最新年度BPS推算
+    if args.market == 'HK' and not quote.get('pb'):
+        _bps = fins[-1].get('_bps') if fins else None
+        if _bps:
+            quote['pb'] = round(quote['price'] / _bps, 2)
 
     # 3. DCF 三情景
     fcf = cf['fcf'] if cf and cf['fcf'] > 0 else 5.0  # 兜底

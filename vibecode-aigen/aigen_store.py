@@ -15,6 +15,8 @@ Tables (schema v1, PRAGMA user_version=1):
 REST dispatch is mounted by server.py under /api/aigen/* (auth handled there).
 Writes use optimistic concurrency: pass expected_ver; mismatch -> 409.
 """
+import base64
+import hashlib
 import json
 import os
 import sqlite3
@@ -165,6 +167,12 @@ def init():
                 CREATE TABLE IF NOT EXISTS meta (
                     key   TEXT PRIMARY KEY,
                     value TEXT
+                );
+                CREATE TABLE IF NOT EXISTS app_config (
+                    key        TEXT PRIMARY KEY,
+                    value_enc  TEXT NOT NULL,
+                    ver        INTEGER NOT NULL DEFAULT 1,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
             ''')
             conn.execute('INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)',
@@ -450,6 +458,83 @@ def doc_put(key, value, expected_ver=None):
             conn.close()
 
 
+# ── app config (provider keys, encrypted at rest) ────────────────────────────
+
+CFG_SECRET_FILE = os.path.join(ROOT, '.secrets', 'aigen_config_key')
+CFG_ROW = 'api_config'
+
+
+def _cfg_key():
+    """32 字节 AES 密钥，首次使用时生成（0600），只留在服务器上。"""
+    os.makedirs(os.path.dirname(CFG_SECRET_FILE), exist_ok=True)
+    try:
+        with open(CFG_SECRET_FILE, 'rb') as f:
+            raw = f.read().strip()
+    except FileNotFoundError:
+        raw = b''
+    if len(raw) != 64:
+        raw = os.urandom(32).hex().encode()
+        fd = os.open(CFG_SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(raw)
+    try:
+        return bytes.fromhex(raw.decode())
+    except ValueError:
+        return hashlib.sha256(raw).digest()
+
+
+def _cfg_encrypt(obj):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    nonce = os.urandom(12)
+    ct = AESGCM(_cfg_key()).encrypt(nonce, _jdump(obj).encode('utf-8'), b'aigen-config-v1')
+    return base64.b64encode(nonce + ct).decode('ascii')
+
+
+def _cfg_decrypt(blob):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    data = base64.b64decode(blob)
+    pt = AESGCM(_cfg_key()).decrypt(data[:12], data[12:], b'aigen-config-v1')
+    return _jload(pt.decode('utf-8'), None)
+
+
+def config_get():
+    conn = get_conn()
+    try:
+        row = conn.execute('SELECT value_enc,ver,updated_at FROM app_config WHERE key=?', (CFG_ROW,)).fetchone()
+        if row is None:
+            return {'ok': True, 'value': None, 'ver': 0}
+        try:
+            value = _cfg_decrypt(row['value_enc'])
+        except Exception as exc:
+            return {'ok': False, 'value': None, 'ver': row['ver'], 'error': 'decrypt failed: %s' % exc}
+        return {'ok': True, 'value': value, 'ver': row['ver'], 'updated_at': row['updated_at']}
+    finally:
+        conn.close()
+
+
+def config_put(value, expected_ver=None):
+    if not isinstance(value, dict):
+        return 400, {'ok': False, 'error': 'value must be an object'}
+    with _lock:
+        conn = get_conn()
+        try:
+            row = conn.execute('SELECT ver FROM app_config WHERE key=?', (CFG_ROW,)).fetchone()
+            if row is not None:
+                if expected_ver is not None and int(expected_ver) != row['ver']:
+                    return 409, {'ok': False, 'error': 'version conflict', 'ver': row['ver']}
+                ver = row['ver'] + 1
+                conn.execute('UPDATE app_config SET value_enc=?,ver=?,updated_at=CURRENT_TIMESTAMP WHERE key=?',
+                             (_cfg_encrypt(value), ver, CFG_ROW))
+            else:
+                ver = 1
+                conn.execute('INSERT INTO app_config(key,value_enc,ver) VALUES(?,?,1)',
+                             (CFG_ROW, _cfg_encrypt(value)))
+            conn.commit()
+            return 200, {'ok': True, 'ver': ver}
+        finally:
+            conn.close()
+
+
 # ── meta / counts ────────────────────────────────────────────────────────────
 
 def meta_get():
@@ -721,6 +806,12 @@ def dispatch(method, subpath, query, body):
             return 200, meta_get()
         if parts == ['read-source'] and method == 'POST':
             return set_read_source(str(body.get('source') or 'kv'))
+        # 云端 API 配置（各厂商 Key，加密落库；换电脑/多设备共用）
+        if parts == ['app-config']:
+            if method == 'GET':
+                return 200, config_get()
+            if method == 'PUT':
+                return config_put(body.get('value'), body.get('expected_ver'))
         # import / reconcile / backup / backfill (admin)
         if parts == ['import-kv'] and method == 'POST':
             return 200, import_kv()
