@@ -9,14 +9,46 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
 :root{
-  --bg:#0a0e17; --bg2:#0e1320; --panel:#121a2b; --line:#1e2a42;
-  --txt:#e8eefb; --sub:#8fa3c8; --cyan:#39c5ff; --gold:#ffd166;
-  --green:#4ade80; --red:#ff5d5d; --blue:#4f8ef7;
+  --bg:#0a0e17; --bg-hi:#131a29; --bg2:#0e1320; --panel:#121a2b; --line:#1e2a42;
+  --field:#0b1120; --field-line:#4f6390; --steph:#101828;
+  --txt:#e8eefb; --txt-hover:#fff; --sub:#8fa3c8; --body2:#c9d6ee; --prob:#b8c7e0;
+  --cyan:#39c5ff; --gold:#ffd166; --green:#4ade80; --red:#ff5d5d; --blue:#4f8ef7;
+  --focus:#39c5ff; --n-bg:#ffd166; --n-fg:#1a1200;
+  --chip-subj-line:#164e63; --chip-fix-line:#14532d;
+  --bar-bg1:#1e1b4b; --bar-bg2:#172554; --bar-line:#3730a3; --bar-tip:#a5b4fc; --bar-em:#fcd34d;
+  --msg-u:#1e3a5f; --msg-a:#101828;
+  --vb-has-bg:#14532d; --vb-has-fg:#86efac; --vb-none-bg:#1e293b; --vb-none-fg:#9fb0ca;
+  --vb-run-bg:#1e3a5f; --vb-run-fg:#7dd3fc; --vb-exp-bg:#3b2f14; --vb-exp-fg:#fcd34d;
+  --btn-blue1:#1d4ed8; --btn-blue2:#1e40af; --btn-gold1:#b45309; --btn-gold2:#92400e;
+  --btn-green1:#15803d; --btn-green2:#166534; --btn-red1:#b91c1c; --btn-red2:#7f1d1d;
+  --tab-act1:#16233c; --tab-act2:#101828; --tab-act-fg:#fff;
+  --mode-act1:#1d4ed8; --mode-act2:#1e40af;
+  --img-outline:oklch(1 0 0 / .18); --fig-bg:#f8fafc;
+  color-scheme:dark;
+}
+[data-theme="light"]{
+  --bg:#f2f5fb; --bg-hi:#ffffff; --bg2:#eef2f8; --panel:#ffffff; --line:#c9d5e8;
+  --field:#f8fafc; --field-line:#6b7f9c; --steph:#f1f4f9;
+  --txt:#1a2540; --txt-hover:#0f172a; --sub:#4d5f7a; --body2:#2c3a52; --prob:#3f4f6e;
+  --cyan:#0369a1; --gold:#92400e; --green:#15803d; --red:#b91c1c; --blue:#2563eb;
+  --focus:#2563eb; --n-bg:#92400e; --n-fg:#ffffff;
+  --chip-subj-line:#0ea5e9; --chip-fix-line:#16a34a;
+  --bar-bg1:#eef2ff; --bar-bg2:#e0eaff; --bar-line:#a5b4fc; --bar-tip:#3730a3; --bar-em:#92400e;
+  --msg-u:#d8e6fa; --msg-a:#f1f5fb;
+  --vb-has-bg:#dcfce7; --vb-has-fg:#166534; --vb-none-bg:#e2e8f0; --vb-none-fg:#475569;
+  --vb-run-bg:#e0f2fe; --vb-run-fg:#075985; --vb-exp-bg:#fef3c7; --vb-exp-fg:#92400e;
+  --btn-blue1:#2563eb; --btn-blue2:#1d4ed8; --btn-gold1:#b45309; --btn-gold2:#92400e;
+  --btn-green1:#15803d; --btn-green2:#166534; --btn-red1:#dc2626; --btn-red2:#b91c1c;
+  --tab-act1:#e8f1ff; --tab-act2:#dbeafe; --tab-act-fg:#1d4ed8;
+  --mode-act1:#2563eb; --mode-act2:#1d4ed8;
+  --img-outline:oklch(0 0 0 / .12); --fig-bg:#ffffff;
+  color-scheme:light;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 body{
-  background: radial-gradient(1200px 600px at 20% -10%, #131a29 0%, var(--bg) 55%) fixed, var(--bg);
+  background: radial-gradient(1200px 600px at 20% -10%, var(--bg-hi) 0%, var(--bg) 55%) fixed, var(--bg);
   color:var(--txt); font-family:"Microsoft YaHei","PingFang SC",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   min-height:100vh; padding-bottom:60px;
 }
 a{color:var(--cyan)}
@@ -27,42 +59,41 @@ header .icon{font-size:30px}
 header .sub{color:var(--sub);font-size:13px;margin-top:4px}
 .tabs{display:flex;gap:10px;margin-left:auto}
 .tab-btn{background:var(--panel);border:1px solid var(--line);color:var(--sub);
-  padding:9px 20px;border-radius:999px;font-size:14px;cursor:pointer;font-family:inherit;transition:.2s}
-.tab-btn.active{color:#fff;border-color:var(--cyan);background:linear-gradient(160deg,#16233c,#101828)}
-.tab-btn:hover{color:#fff}
+  padding:9px 20px;border-radius:999px;font-size:14px;cursor:pointer;font-family:inherit;transition:color .2s,border-color .2s,background-color .2s}
+.tab-btn.active{color:var(--tab-act-fg);border-color:var(--cyan);background:linear-gradient(160deg,var(--tab-act1),var(--tab-act2))}
+.theme-btn{padding:9px 14px;font-size:15px}
 .card{background:linear-gradient(160deg,var(--panel) 0%,var(--bg2) 100%);
   border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
 .card h2{font-size:16px;font-weight:700;margin-bottom:14px;color:var(--gold)}
 label.fl{display:block;font-size:12px;color:var(--sub);margin:12px 0 6px}
-textarea,input[type=text],select{width:100%;background:#0b1120;border:1px solid var(--line);
+textarea,input[type=text],select{width:100%;background:var(--field);border:1px solid var(--field-line);
   color:var(--txt);border-radius:8px;padding:10px 12px;font-size:14px;font-family:inherit;resize:vertical}
-textarea:focus,input:focus{outline:none;border-color:var(--blue)}
-.btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(160deg,#1d4ed8,#1e40af);
+textarea:focus,input:focus,select:focus{outline:none;border-color:var(--cyan)}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(160deg,var(--btn-blue1),var(--btn-blue2));
   color:#fff;border:none;border-radius:8px;padding:10px 22px;font-size:14px;font-weight:600;
-  cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none}
-.btn:hover{filter:brightness(1.15)}
+  cursor:pointer;font-family:inherit;transition:filter .15s,color .15s,border-color .15s;text-decoration:none}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.ghost{background:var(--panel);border:1px solid var(--line);color:var(--sub)}
-.btn.ghost:hover{color:#fff;border-color:var(--blue)}
-.btn.gold{background:linear-gradient(160deg,#d97706,#b45309)}
-.btn.green{background:linear-gradient(160deg,#15803d,#166534)}
-.btn.danger{background:linear-gradient(160deg,#b91c1c,#7f1d1d)}
+.btn.gold{background:linear-gradient(160deg,var(--btn-gold1),var(--btn-gold2))}
+.btn.green{background:linear-gradient(160deg,var(--btn-green1),var(--btn-green2))}
+.btn.danger{background:linear-gradient(160deg,var(--btn-red1),var(--btn-red2))}
 .btn.sm{padding:6px 14px;font-size:12px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 /* 输入模式切换 */
 .mode-tabs{display:flex;gap:0;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:fit-content}
 .mode-btn{background:var(--bg2);border:none;color:var(--sub);padding:10px 28px;font-size:14px;
-  cursor:pointer;font-family:inherit;font-weight:600;transition:.15s}
-.mode-btn.active{background:linear-gradient(160deg,#1d4ed8,#1e40af);color:#fff}
-.drop{border:1.5px dashed var(--line);border-radius:10px;padding:22px;text-align:center;
-  color:var(--sub);font-size:13px;cursor:pointer;transition:.2s;position:relative}
-.drop:hover,.drop.over{border-color:var(--cyan);color:var(--cyan)}
-.drop img{max-width:100%;max-height:260px;border-radius:8px;display:block;margin:10px auto 0}
+  cursor:pointer;font-family:inherit;font-weight:600;transition:background-color .15s,color .15s}
+.mode-btn.active{background:linear-gradient(160deg,var(--mode-act1),var(--mode-act2));color:#fff}
+.drop{border:1.5px dashed var(--field-line);border-radius:10px;padding:22px;text-align:center;
+  color:var(--sub);font-size:13px;cursor:pointer;transition:border-color .2s,color .2s;position:relative}
+.drop.over{border-color:var(--cyan);color:var(--cyan)}
+.drop img{max-width:100%;max-height:260px;border-radius:8px;display:block;margin:10px auto 0;box-shadow:inset 0 0 0 1px var(--img-outline)}
 .drop input{display:none}
 .status{font-size:13px;color:var(--cyan);margin-top:10px;min-height:18px}
 .status.err{color:var(--red)}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);
-  border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(128,140,160,.35);
+  border-top-color:currentColor;border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .elapsed{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12px;color:var(--gold);
   margin-left:10px;font-variant-numeric:tabular-nums;animation:elpulse 2s ease-in-out infinite;white-space:nowrap}
@@ -72,64 +103,78 @@ textarea:focus,input:focus{outline:none;border-color:var(--blue)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .chip{font-size:12px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);
   color:var(--sub);background:var(--bg2)}
-.chip.subj{color:var(--cyan);border-color:#164e63}
-.chip.fix{color:var(--green);border-color:#14532d}
-.answer-box{background:#0b1120;border-left:3px solid var(--green);border-radius:8px;
+.chip.subj{color:var(--cyan);border-color:var(--chip-subj-line)}
+.chip.fix{color:var(--green);border-color:var(--chip-fix-line)}
+.answer-box{background:var(--field);border-left:3px solid var(--green);border-radius:8px;
   padding:14px 16px;margin:12px 0;font-size:15px}
 .answer-box b{color:var(--green)}
 .summary{color:var(--sub);font-size:14px;line-height:1.7;margin:10px 0}
 .step{border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
-.step-h{background:#101828;padding:12px 16px;font-size:14px;font-weight:700;color:var(--gold);
+.step-h{background:var(--steph);padding:12px 16px;font-size:14px;font-weight:700;color:var(--gold);
   display:flex;gap:10px;align-items:center}
-.step-h .n{background:var(--gold);color:#1a1200;width:22px;height:22px;border-radius:50%;
+.step-h .n{background:var(--n-bg);color:var(--n-fg);width:22px;height:22px;border-radius:50%;
   display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
-.step-d{padding:14px 16px;font-size:14px;line-height:1.9;color:#c9d6ee}
+.step-d{padding:14px 16px;font-size:14px;line-height:1.9;color:var(--body2)}
 .svgfig{margin:14px 0;text-align:center}
 .svgfig .cap{font-size:12px;color:var(--sub);margin-top:6px}
-.svgfig svg{max-width:100%;height:auto;background:#f8fafc;border-radius:10px;padding:8px}
-.problem-box{background:#0b1120;border:1px solid var(--line);border-radius:8px;
-  padding:14px 16px;font-size:14px;line-height:1.8;color:#b8c7e0;margin:10px 0;white-space:pre-wrap}
+.svgfig svg{max-width:100%;height:auto;background:var(--fig-bg);border-radius:10px;padding:8px}
+.problem-box{background:var(--field);border:1px solid var(--line);border-radius:8px;
+  padding:14px 16px;font-size:14px;line-height:1.8;color:var(--prob);margin:10px 0;white-space:pre-wrap}
 /* 对话纠偏 */
-.chatlog{max-height:380px;overflow-y:auto;margin:10px 0;display:flex;flex-direction:column;gap:10px}
+.chatlog{max-height:380px;overflow-y:auto;overscroll-behavior:contain;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .msg{border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.8;max-width:85%}
-.msg.u{background:#1e3a5f;align-self:flex-end;border-bottom-right-radius:4px}
-.msg.a{background:#101828;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.u{background:var(--msg-u);align-self:flex-end;border-bottom-right-radius:4px}
+.msg.a{background:var(--msg-a);border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
 .msg .who{font-size:11px;color:var(--sub);margin-bottom:4px}
-.msg .fixed{display:inline-block;font-size:11px;color:var(--green);border:1px solid #14532d;
+.msg .fixed{display:inline-block;font-size:11px;color:var(--green);border:1px solid var(--chip-fix-line);
   border-radius:999px;padding:1px 8px;margin-left:8px}
 .chat-input{display:flex;gap:10px;margin-top:12px}
 .chat-input textarea{flex:1;min-height:44px;max-height:120px}
 /* 动画 */
-.prog-wrap{background:#0b1120;border-radius:999px;height:14px;overflow:hidden;flex:1;min-width:200px}
-.prog-bar{height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));width:0%;transition:.5s;border-radius:999px}
+.prog-wrap{background:var(--field);border-radius:999px;height:14px;overflow:hidden;flex:1;min-width:200px}
+.prog-bar{height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));width:0%;transition:width .5s ease-out;border-radius:999px}
 video{width:100%;border-radius:12px;background:#000;margin-top:12px}
 /* 历史 */
 .hist-item{display:flex;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--line);
-  border-radius:10px;margin-bottom:10px;cursor:pointer;transition:.15s;background:var(--bg2)}
-.hist-item:hover{border-color:var(--blue);transform:translateX(3px)}
+  border-radius:10px;margin-bottom:10px;cursor:pointer;transition:border-color .15s,transform .15s;background:var(--bg2)}
 .hist-item .t{flex:1;min-width:0}
 .hist-item .t .name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hist-item .t .meta{font-size:12px;color:var(--sub);margin-top:4px}
-.vbadge{font-size:11px;padding:3px 10px;border-radius:999px;flex:none;margin-right:4px}
-.vbadge.has{background:#14532d;color:#86efac}
-.vbadge.none{background:#1e293b;color:#64748b}
-.vbadge.run{background:#1e3a5f;color:#7dd3fc}
-.vbadge.exp{background:#3b2f14;color:#fcd34d}
+.vbadge{font-size:11px;padding:3px 10px;border-radius:999px;flex:none;margin-right:4px;white-space:nowrap}
+.vbadge.has{background:var(--vb-has-bg);color:var(--vb-has-fg)}
+.vbadge.none{background:var(--vb-none-bg);color:var(--vb-none-fg)}
+.vbadge.run{background:var(--vb-run-bg);color:var(--vb-run-fg)}
+.vbadge.exp{background:var(--vb-exp-bg);color:var(--vb-exp-fg)}
 .empty{text-align:center;color:var(--sub);padding:40px 0;font-size:14px}
 .back{margin-bottom:14px}
 .hidden{display:none!important}
 .katex{font-size:1.05em}
-footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
+footer{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
 .actionbar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;padding:16px 20px;
-  background:linear-gradient(160deg,#1e1b4b,#172554);border:1px solid #3730a3;border-radius:12px;align-items:center}
-.actionbar .tip{font-size:13px;color:#a5b4fc;margin-right:auto}
+  background:linear-gradient(160deg,var(--bar-bg1),var(--bar-bg2));border:1px solid var(--bar-line);border-radius:12px;align-items:center}
+.actionbar .tip{font-size:13px;color:var(--bar-tip);margin-right:auto}
+@media(hover:hover){
+  .tab-btn:hover{color:var(--txt-hover)}
+  .btn:hover{filter:brightness(1.15)}
+  .btn.ghost:hover{color:var(--txt-hover);border-color:var(--blue)}
+  .drop:hover{border-color:var(--cyan);color:var(--cyan)}
+  .hist-item:hover{border-color:var(--blue);transform:translateX(3px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .elapsed{animation:none}
+  .hist-item{transition:none}
+  .hist-item:hover,.drop:hover{transform:none}
+}
+.no-trans,.no-trans *{transition:none!important;animation-duration:.01ms!important}
 @media(max-width:640px){
   header{flex-direction:column;align-items:flex-start}
   .tabs{margin-left:0}
   .step-d{font-size:13px}
   .msg{max-width:95%}
+  textarea,input[type=text],select{font-size:16px}
 }
 </style>
+<script>(function(){var t=null;try{t=localStorage.getItem('mathsolver-theme')}catch(e){}if(!t&&window.matchMedia)t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t||'dark')})();</script>
 </head>
 <body>
 <div class="wrap">
@@ -142,9 +187,10 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
   <div class="tabs">
     <button class="tab-btn active" id="tab-solve" onclick="switchTab('solve')">✏️ 解题</button>
     <button class="tab-btn" id="tab-hist" onclick="switchTab('hist')">🗂️ 历史档案</button>
+    <button class="tab-btn theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="切换深浅配色">🌙</button>
   </div>
 </header>
-
+<main>
 <!-- ═══════════ 解题页 ═══════════ -->
 <div id="page-solve">
   <div class="card">
@@ -156,13 +202,13 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
 
     <!-- 文字模式 -->
     <div id="input-text">
-      <label class="fl">输入题目文字（支持 LaTeX：\(x^2\) 或 $$...$$）</label>
+      <label class="fl" for="problem">输入题目文字（支持 LaTeX：\(x^2\) 或 $$...$$）</label>
       <textarea id="problem" rows="6" placeholder="例：已知函数 f(x)=x²-2x-3，求 f(x) 的最小值及取得最小值时 x 的值。"></textarea>
     </div>
 
     <!-- 图片模式 -->
     <div id="input-img" class="hidden">
-      <div class="drop" id="drop" onclick="document.getElementById('file').click()">
+      <div class="drop" id="drop" role="button" tabindex="0" aria-label="选择或拖拽题目图片到此处" onclick="document.getElementById('file').click()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('file').click()}">
         <div id="drop-text">📷 点击选择 或 拖拽图片到此处<br><span style="font-size:11px">jpg / png / webp，≤10MB。上传后可在下方填写备注</span></div>
         <img id="preview" class="hidden" alt="题目图片">
         <input type="file" id="file" accept="image/*">
@@ -170,12 +216,12 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
       <div id="reco-zone" class="hidden">
         <div class="row" style="margin-top:12px">
           <button class="btn ghost sm" id="btn-reco" onclick="recognize()">🔍 识别图片文字（可先核对修正）</button>
-          <span id="reco-hint" style="font-size:12px;color:var(--sub)"></span>
+          <span id="reco-hint" role="status" style="font-size:12px;color:var(--sub)"></span>
         </div>
-        <label class="fl">识别出的题目（可直接编辑修正；不识别也行，AI 会直接看图解题）</label>
+        <label class="fl" for="problem-img">识别出的题目（可直接编辑修正；不识别也行，AI 会直接看图解题）</label>
         <textarea id="problem-img" rows="4" placeholder="点上方按钮识别，或直接留空——AI 会读图解题"></textarea>
       </div>
-      <label class="fl">📝 对题目的备注（告诉 AI 具体要求，如「请解图片上第 5 题」「只要第 (2) 问」「用向量法解」）</label>
+      <label class="fl" for="note">📝 对题目的备注（告诉 AI 具体要求，如「请解图片上第 5 题」「只要第 (2) 问」「用向量法解」）</label>
       <input type="text" id="note" placeholder="例：请解图片上第5题">
     </div>
 
@@ -188,7 +234,7 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
         <option>生物</option><option>语文</option><option>英语</option><option>其他</option>
       </select>
     </div>
-    <div class="status" id="st-input"></div>
+    <div class="status" id="st-input" role="status" aria-live="polite"></div>
   </div>
 
   <div id="solution-area" class="hidden">
@@ -197,9 +243,9 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
     <!-- 对话纠偏 -->
     <div class="card">
       <h2>② 有疑问？直接和 AI 对话（识别错 / 理解错 / 算错都能纠）</h2>
-      <div class="chatlog" id="chatlog"></div>
+      <div class="chatlog" id="chatlog" role="log" aria-live="polite"></div>
       <div class="chat-input">
-        <textarea id="chat-msg" rows="2" placeholder="例：第2步的符号错了，应该是 -3 不是 +3 / 你看错图了，∠B 才是直角" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}"></textarea>
+        <textarea id="chat-msg" rows="2" aria-label="给 AI 老师的纠正消息" placeholder="例：第2步的符号错了，应该是 -3 不是 +3 / 你看错图了，∠B 才是直角" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}"></textarea>
         <button class="btn" id="btn-chat" onclick="sendChat()">发送</button>
       </div>
       <div class="hint" style="font-size:12px;color:var(--sub);margin-top:8px">AI 接受纠正后会自动更新上面的解答与档案；Enter 发送，Shift+Enter 换行</div>
@@ -207,7 +253,7 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
 
     <!-- 操作栏：动画 + 保存 -->
     <div class="actionbar">
-      <div class="tip">③ 对解答满意后，可生成解说动画并保存 HTML 存档。<b style="color:#fcd34d">注意：只有点「保存为 HTML」的记录才会进入历史档案</b>，未存档的 7 天后自动清理。</div>
+      <div class="tip">③ 对解答满意后，可生成解说动画并保存 HTML 存档。<b style="color:var(--bar-em)">注意：只有点「保存为 HTML」的记录才会进入历史档案</b>，未存档的 7 天后自动清理。</div>
       <span style="font-size:13px;color:var(--sub);white-space:nowrap">🎙 配音音色</span>
       <select id="voice-sel" style="width:auto;max-width:250px" title="选择动画配音音色（可随时更换后重新生成）"></select>
       <button class="btn gold" id="btn-anim" onclick="startAnim()">🎬 生成动画</button>
@@ -243,6 +289,7 @@ footer{text-align:center;color:#3b4a68;font-size:12px;margin-top:30px}
     </div>
   </div>
 </div>
+</main>
 
 <footer>动画化解题 · Powered by Qwen LLM + HyperFrames · VIBE CODE 模块中心</footer>
 </div>
@@ -304,6 +351,21 @@ function stopElapsed(key){ if(elapsedTimers[key]){ clearInterval(elapsedTimers[k
 function elapsedSec(key){ return elapsedT0[key] ? Math.floor((Date.now()-elapsedT0[key])/1000) : null; }
 
 const $ = id => document.getElementById(id);
+
+/* 主题：深/浅两套配色，记忆选择，切换时抑制过渡防拖影 */
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  const b = $('themeBtn'); if(b) b.textContent = (t==='dark') ? '🌙' : '☀️';
+}
+function toggleTheme(){
+  const t = document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark';
+  try{ localStorage.setItem('mathsolver-theme', t) }catch(e){}
+  const el = document.documentElement; el.classList.add('no-trans');
+  applyTheme(t); void el.offsetWidth;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.remove('no-trans')));
+}
+applyTheme(document.documentElement.getAttribute('data-theme')||'dark');
+const motionOK = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 function switchTab(t){
   $('tab-solve').classList.toggle('active', t==='solve');
@@ -429,7 +491,7 @@ async function solve(){
   stopPoll();
   setBtn('btn-anim', false, '🎬 生成动画');
   setBtn('btn-export', false, '💾 保存为 HTML');
-  $('solution-area').scrollIntoView({behavior:'smooth'});
+  $('solution-area').scrollIntoView({behavior:motionOK()?'smooth':'auto'});
   refreshAnimIfRunning(r.record.id);
 }
 
@@ -531,7 +593,7 @@ function clearAll(){
   setBtn('btn-export', false, '💾 保存为 HTML');
   setBtn('btn-chat', false, '发送');
   setSt('st-input', '🧹 已清除输入与输出，可开始新题目');
-  window.scrollTo({top:0, behavior:'smooth'});
+  window.scrollTo({top:0, behavior:motionOK()?'smooth':'auto'});
 }
 
 /* ── 保存 HTML ── */
@@ -561,7 +623,7 @@ async function startAnim(id){
   card.classList.remove('hidden');
   body.innerHTML = '<div class="row"><span class="spin"></span><span class="anim-lbl" style="font-size:13px;color:var(--sub)">正在编写分镜脚本…</span><span class="elapsed"></span></div><div class="prog-wrap" style="margin-top:10px"><div class="prog-bar" style="width:2%"></div></div>';
   startElapsed('anim', body.querySelector('.elapsed'), 0);
-  card.scrollIntoView({behavior:'smooth'});
+  card.scrollIntoView({behavior:motionOK()?'smooth':'auto'});
   if(!id) setBtn('btn-anim', true, '生成中…');
   const voice = pickedVoice(id ? 'hist-voice-sel' : 'voice-sel');
   const r = await api('/api/math/animate', {id: rid, voice});
@@ -637,8 +699,8 @@ async function loadHistory(){
     // 📄 直达已保存的自包含 HTML 存档（新标签页打开）
     const expBtn = (it.exported && it.export_url)
       ? '<button class="btn green sm" title="打开保存好的 HTML 存档" onclick="openExport(event,\''+it.export_url+'\')">📄 HTML存档</button>' : '';
-    return '<div class="hist-item" onclick="openRecord(\''+it.id+'\')">'
-      + '<div class="t"><div class="name">'+esc(it.title)+'</div>'
+    return '<div class="hist-item" role="button" tabindex="0" aria-label="打开这道题的档案详情" onclick="openRecord(\''+it.id+'\')" onkeydown="if((event.key===\'Enter\'||event.key===\' \')&&event.target===this){event.preventDefault();openRecord(\''+it.id+'\')}">'
+      + '<div class="t"><div class="name" title="'+esc(it.title)+'">'+esc(it.title)+'</div>'
       + '<div class="meta">'+esc(it.subject||'')+' · '+new Date(it.created_at*1000).toLocaleString('zh-CN')+'</div></div>'
       + badges + expBtn
       + '<button class="btn danger sm" onclick="delRecord(event,\''+it.id+'\')">删除</button>'
@@ -675,7 +737,7 @@ async function openRecord(rid){
   } else {
     ac.classList.add('hidden');
   }
-  window.scrollTo({top:0,behavior:'smooth'});
+  window.scrollTo({top:0,behavior:motionOK()?'smooth':'auto'});
 }
 
 async function delRecord(ev, rid){

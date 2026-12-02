@@ -1,0 +1,433 @@
+{
+ "styles": [
+  {
+   "id": "1",
+   "name": "极简黑白线条讲解漫画(xkcd 火柴人)",
+   "blurb": "带版式(网格多格讲解图)。比例:不传则注入软结构提示\"多格网格排版\",不写数字。占位符 `【N】【分镜列表】` 自动推断(拆不出多步默认 3–4 格)。",
+   "cue": "细黑线火柴人、圆角网格面板，每格有标题与简短说明；依靠线条而非黑色体块。",
+   "aliases": [
+    "minimal-line",
+    "stickman",
+    "xkcd",
+    "极简线条",
+    "火柴人"
+   ],
+   "emoji": "🖊️",
+   "group": "doodle",
+   "recipe": "xkcd 风格的极简黑白火柴人讲解漫画,画在米白/奶油色纸上。\n【最重要·硬性负向约束】严禁实心黑色填充、严禁剪影、严禁排线与阴影、严禁明暗与体积感、严禁厚涂或氛围渲染。人物与物体一律只用细线描边。\n角色:简单火柴人——圆圈头 + 极简点线五官,身体四肢是细单线;用小道具(帽子、杯子、书等)表示身份,不画细节。\n线条:细、均匀、略带手抖的黑色钢笔线,纯轮廓线稿,平面二维,无透视。\n版式:【N】格面板组成网格,每格用手绘略歪的圆角矩形框住,面板之间大量留白。\n色彩:纯黑白单色,黑线 + 米白纸,无任何其它颜色,无灰阶。\n文字:每格顶部加粗手写中文小标题,下方一句手写中文说明;可加简短对话气泡。中文清楚可读,不得错字、乱码或伪中文。\n调性:概念化、示意图式、略带幽默的讲解感,像 xkcd / 技术科普涂鸦。\n分镜:\n【分镜列表】",
+   "sample": "/handdrawn-samples/s01.webp",
+   "anchor": "",
+   "has_subject": false
+  },
+  {
+   "id": "2",
+   "name": "蜡笔童涂(5岁小孩坏画)",
+   "blurb": "接近纯风格。比例:不传则不注入。占位符 `【主体】【主色调】【标题词】` 自动推断。",
+   "cue": "模拟孩子自己画的笨拙比例、歪线和越界填色，保持平面、无透视的童涂。",
+   "aliases": [
+    "crayon",
+    "kid-crayon",
+    "蜡笔童涂"
+   ],
+   "emoji": "🖍️",
+   "group": "kid",
+   "recipe": "A drawing made by a real 5-year-old child with crayons on white paper.\nNOT made by an artist. It should look clumsy, messy, and \"bad\" on purpose.\n\nSubject: 【主体】.\n\nMANDATORY childlike flaws (do not clean these up):\n- shaky wobbly outlines that wander, overshoot corners, and never close neatly\n- often double-drawn lines where the kid went over the same edge twice\n- proportions clumsy and wrong; arms and legs are thin crooked stick-lines with no volume\n- face uneven and asymmetric: eyes different sizes and not level, crooked smile, features off-center\n- coloring is messy and goes OUTSIDE the outlines; large patches of white paper left unfilled; scribble strokes in random directions\n- bright flat primary crayon colors (【主色调】, and red, yellow, green, purple, black), no shading, no gradient, no blending\n- hand-lettered title \"【标题词】\" at the top in uneven wobbly capital letters, each a different color, on a crooked baseline, letters different sizes\n\nFlat naïve composition, objects floating with no perspective, plain white background.\nLook genuinely crude — avoid anything cute, polished, symmetric, balanced, or professional.",
+   "sample": "/handdrawn-samples/s02.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "3",
+   "name": "吉卜力风",
+   "blurb": "纯风格。比例:不传则不注入。",
+   "cue": "手绘动画、水彩渐变与暖光；天空、水面等大区域连续，背景避免碎片化。",
+   "aliases": [
+    "ghibli",
+    "吉卜力",
+    "吉卜力风"
+   ],
+   "emoji": "🌿",
+   "group": "heal",
+   "recipe": "Studio Ghibli style hand-drawn anime illustration of 【主体】.\nClean, uncluttered composition with ONE clear focal subject; simplified background, generous calm negative space — avoid busy, fragmented, over-detailed or scattered compositions.\nRender any large areas (sky, water, fields, walls) as smooth, even watercolor gradients — no patchy, mottled, speckled or grainy texture. Any clouds should be a few large, simple, soft, cohesive shapes — not many small scattered puffs or broken fragments.\nSoft hand-painted watercolor look with smooth gentle gradients and soft cel-shading; warm cinematic light diffusing softly from above with a tender glow.\nBright yet harmonious, lightly saturated palette; dreamy, nostalgic, heartwarming mood.\nClean delicate linework, painterly hand-drawn feel — not 3D, not photoreal, not a digital vector, not cluttered, not fragmented.",
+   "sample": "/handdrawn-samples/s03.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "3.1",
+   "name": "蜡笔童涂-潦草自画版",
+   "blurb": "别名:`rawkid`、`kid-scrawl`、`stick-kid`、`family-crayon-card`、`parent-child-crayon`、`submission-crayon`。纯风格(可选顶部手写中文标题)。比例:不",
+   "cue": "点眼、歪线表情和不重复的粗乱蜡笔涂抹；人物集中在白底中下部。",
+   "aliases": [
+    "family-crayon-card",
+    "kid-scrawl",
+    "parent-child-crayon",
+    "rawkid",
+    "stick-kid",
+    "submission-crayon"
+   ],
+   "emoji": "🖍️",
+   "group": "kid",
+   "recipe": "把随请求附带的参考图当作本画风的唯一主视觉锚点:新画首先要像同一个普通家庭用同一盒蜡笔、同一种手劲画出来;文字规则只帮助迁移到新内容,不得把人物修得比参考图更圆、更齐、更光滑。尤其继承参考图中蜡笔涂抹的起停、换向、交叉、重压、漏空和越界方式,而不只是套一层“蜡笔纹理”。只继承参考图的线条、五官、人物比例、蜡笔涂抹轨迹、留白和白底气质;不要复制参考图里的人物身份、服装、站位或情节。\n\n最高优先级·涂抹门禁:绝不能用细、密、平行、等间距的斜线给衣服和物体铺色。必须像孩子把短蜡笔握得很笨,在同一个色块的不同位置分别粗粗乱蹭:一处横着来回,一处竖着划,一处突然改成斜线、回圈或交叉重压,中间直接停笔漏掉大片白纸。笔触有的很短、有的拖得很长,有的粗重结块、有的只擦过一下;方向切换没有整齐分区。涂色经常提前停在轮廓里面,也经常一把蹭过轮廓外面。宁可过乱、过空、过界,也不要整齐铺满。NO neat diagonal hatching. NO uniform coverage. NO repeated digital crayon texture.\n\n一张普通家庭投稿感的亲子蜡笔故事卡,画在干净、明亮、接近纯白的平面纸底上。它不是纸张照片,不出现折痕、纸纤维特写、桌面、投影或做旧纹理;也不是数字儿童绘本、商业插画或 AI 蜡笔滤镜。\n\n画面内容:【主体】。\n\n构图:主体集中在画面下半部或中下部,上方保留大片安静留白;人物脚下最多一条歪歪的黑色地面线,背景只留 0-2 件讲清动作所必需的简单道具。不要完整房间、复杂家具、装饰性小物、漂亮透视或舞台化构图。\n\n人物比例:成年人明显高于孩子,身体是略笨的长方块或简单筒形,四肢简化但动作清楚;孩子明显更矮,头只比成人相对大一点。手可以是圆钝小钩或短线,脚是扁扁的小黑鞋。每个人的头部外形、肩宽、躯干歪斜和腿长都要有自然差异,像逐个徒手画成,不能共享同一套标准骨架后只换发型衣服。允许肩膀高低不齐、左右不对称和关节连接不准,但禁止 Q 版大头、圆脸萌娃、火柴四肢、写实人体、精细手指和职业插画式动态。\n\n脸部身份锁(每个人都必须遵守):两只很小的竖椭圆黑点眼,位置略不齐;小小的折线或弯钩鼻;一条极短的歪线嘴,可按情绪轻微上弯、下弯或张成小缺口;两团大小和深浅不完全相同的珊瑚红/粉红蜡笔乱涂圆腮红。默认不画眉毛,只有强情绪才允许一两道很短的歪线。禁止所有人复制同一张笑脸,也禁止眼白、虹膜、高光、大眼睛、睫毛、成形眉毛、写实眼睑、立体鼻梁、丰润嘴唇、渐变肤色和喷绘腮红。\n\n线稿:普通大人用黑色蜡笔或勾线笔徒手画的细到中等粗轮廓,粗细和压力不均,边线会轻微抖动、歪斜、断开、出头;多数轮廓一两笔带过,只有少数犹豫处偶尔来回描。不同人物的抖动、歪斜和重复位置不能整齐同步。线条数量少,没有工整闭合、统一线宽、矢量圆角或粗重卡通描边;头发由交叉乱线、回头重压和局部白洞构成,不是顺滑发型块或整齐同向排线。\n\n蜡笔涂抹轨迹(一级画风身份,不是后期纹理):像 5-8 岁孩子拿短蜡笔分段乱涂。大色块普遍只涂到一部分,白纸不是细小缝隙,而是一块块醒目的空洞。每个主要色块内部都能看到孩子中途停笔、从别处重新起笔、突然换方向和回头重压;横划、竖划、斜划、短弧、回勾、打圈和锯齿式来回摩擦同时出现,部分笔触相互交叉叠压。笔触必须粗钝、长短悬殊,不能变成细密的铅笔排线。密度会毫无规律地突然变重、突然变轻,紧挨着深色结块的地方可以直接漏成大片白纸。涂色边缘不跟随黑轮廓整齐收手:有的提前停下没碰到边,有的压过边界,有的在轮廓外留下孤立彩色划痕。不同人物、不同色块的方向、密度、断点和越界方式互不复制。肤色也只用很淡、零散且方向不一的桃色划痕,不能均匀铺脸。\n\n涂抹硬性禁止:细密短斜线铺满色块、单一方向的平行斜线、等间距排线、规则交叉网纹、均匀覆盖、连续完整涂层、所有色块共用同一笔触方向、统一数字蜡笔刷纹理,以及用程序噪点冒充孩子乱涂。如果第一眼像给每个色块盖了同一个“蜡笔排线滤镜”,即判不合格。\n\n配色:明快但不荧光的普通蜡笔基础色。单个人物通常只用 1-2 个衣着主色;多人家庭场景全画可以自然出现约 5-7 种颜色,例如橙棕、天蓝、草绿、粉红、芥末黄、灰色和浅桃肤色。不要强行压成四种颜色,不要每个人彩虹配色,不要低饱和灰雾滤镜。\n\n整体判断:第一眼像普通家长逐个人画了略歪的黑线稿,再由孩子一小块一小块、断断续续地认真乱涂;有温度、有笨拙且不重复的小错误,人物保留各自年龄、情绪和身体差异,但内容与动作一眼能看懂。如果人物像同一个数字模板换装,或五官轮廓过度对称,或蜡笔笔触整页同向、等距、等密度,即判不合格。绝不精修、绝不规整、绝不商业萌化。\n\n文字:【文字】。",
+   "sample": "/handdrawn-samples/s3_1.webp",
+   "anchor": "assets/style-3.1/anchor-family.png",
+   "has_subject": true
+  },
+  {
+   "id": "4",
+   "name": "小豆人黑色涂鸦信息图",
+   "blurb": "带版式(竖版 N 格信息图)。比例:不传则注入软结构提示\"竖版、多格自上而下堆叠\",不写数字。占位符 `【N】【分镜列表】` 自动推断(拆不出多步默认 3–4 格)。",
+   "cue": "连续黑豆人、竖向分格、关键物橙色与短箭头标注，适合逐格阅读。",
+   "aliases": [
+    "bean",
+    "blob",
+    "小豆人",
+    "小豆人涂鸦信息图"
+   ],
+   "emoji": "🫘",
+   "group": "doodle",
+   "recipe": "A hand-drawn black marker doodle explainer illustration on off-white paper,\nvertical infographic with 【N】 stacked panels separated by thin hand-drawn lines.\n\nCharacter: a simple solid-black round blob person with two white dot eyes,\na small curved smile, and thin black stick arms and legs. The body is solid\nflat black with smooth edges (no sketchy texture). The SAME character appears\nin every panel doing a different action.\n\nStyle: clean black marker/pen outlines, slightly wobbly but fully closed\nhand-drawn lines. All objects are OUTLINE-ONLY black line-art with white\ninteriors, no shading, no fill. Everything is monochrome black & white EXCEPT\none orange accent color used ONLY for the single key item in each panel.\nHand-drawn curved arrows in red or blue point at key spots, each with a short\nhandwritten Chinese label. Each panel has a bold hand-written marker-style\nChinese title at the top. Minimalist composition, lots of white space.\n\nPanels:\n【分镜列表】",
+   "sample": "/handdrawn-samples/s04.webp",
+   "anchor": "",
+   "has_subject": false
+  },
+  {
+   "id": "5",
+   "name": "MS Paint 烂涂鸦(the worse, the better)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】` 自动推断。",
+   "cue": "歪扭断线、错误比例、粗糙纯色和像素锯齿，强调业余数字涂鸦感。",
+   "aliases": [
+    "bad-doodle",
+    "ms paint",
+    "ms-paint",
+    "ugly"
+   ],
+   "emoji": "🎨",
+   "group": "doodle",
+   "recipe": "把【主体】画成极其笨拙、潦草、可怜兮兮的烂涂鸦,像是用鼠标在 MS Paint 里一笔一笔硬画出来的。\n线条歪扭、抖动、断断续续;比例荒谬地不对,该圆的不圆、该直的不直。\n填色是大块粗糙的纯色,明显涂出边界、有像素锯齿、低质量数字感。\n整体\"明明想画对却处处不对劲\",越烂越好笑;纯白背景,构图随意。\n不要任何专业感、精修、写实光影、渐变或漂亮细节——刻意地丑、刻意地业余。",
+   "sample": "/handdrawn-samples/s05.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "6",
+   "name": "圆珠笔单线涂鸦(scribble)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】` 自动推断。偏艺术速写向,适合肖像/动物。",
+   "cue": "快速缠绕的黑色细线通过疏密形成明暗和体积，轮廓不必闭合。",
+   "aliases": [
+    "ballpoint",
+    "pen-scribble",
+    "scribble",
+    "圆珠笔"
+   ],
+   "emoji": "✏️",
+   "group": "doodle",
+   "recipe": "用单一黑色圆珠笔画的潦草涂鸦速写,描绘【主体】。\n大量快速、随性、来回缠绕的细线条,线条不闭合、带偶然性,靠线的疏密缠绕表现明暗与体积,一气呵成的速写感。\n纯单色——黑色墨线 + 白纸,无平涂色块,无数字渐变。\n自由、即兴、艺术化的手稿气质,而非工整插画。",
+   "sample": "/handdrawn-samples/s06.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "7",
+   "name": "蜡笔实拍(真·儿童手涂纸张)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【主色调】【标题词】` 自动推断。",
+   "cue": "画面像明亮白纸上的真实蜡笔画被手机拍下，有轻微褶皱和不均匀压力。",
+   "aliases": [
+    "crayon-photo",
+    "real-crayon",
+    "蜡笔实拍"
+   ],
+   "emoji": "📄",
+   "group": "kid",
+   "recipe": "A cellphone PHOTO of a real drawing made by a 5-year-old with wax crayons on a slightly wrinkled sheet of white printer paper. It must look photographed on real paper — visible paper texture and faint wrinkles, clean bright white paper — NOT a digital illustration.\nBrightly and evenly lit, shot in soft bright daylight, well-exposed and high-key: the white paper reads clean and bright and FILLS almost the whole frame, with little or no surrounding desk or surface visible; only very soft barely-there wrinkle shadows, NO dark or moody shadows, NO underexposure, NO dim indoor lighting, NO grey or yellow cast.\nFlat naive composition. Subject: 【主体】.\n\nGenuinely crude and childish, like a real 5-year-old who can barely draw — NOT a skilled adult imitating a child: shaky wobbly outlines that wander and don't close; clumsy wrong proportions; lumpy, barely-recognizable shapes; if there is a face, eyes different sizes and a crooked smile.\n\nThe CRAYON COLORING must look genuinely real (most important):\n- a real kid has NO control over pressure — some strokes pressed hard and dark, others barely touch the paper, with no consistency; waxy build-up in the heavy spots, faint streaks in the light ones, small smudges\n- coloring is sparse and scribbly — bare white paper shows THROUGH everywhere, even inside the colored shapes (roughly 50–65% of each colored area left unfilled, white and streaky)\n- black crayon is used mainly for the thin wobbly outlines rather than filling big solid areas\n- strokes go in different directions, overlapping and broken, like a kid scribbling with no plan; color clearly overflows past the outlines in several places\n- bright primary crayon colors (【主色调】, red, yellow, blue, green, orange, pink); absolutely NO smooth even fill, NO gradient, NO blending, NO uniform digital crayon-filter texture\n- a wobbly hand-lettered title \"【标题词】\" in uneven multicolor capital letters on a crooked baseline\n\nAvoid anything cute, polished, symmetric or professionally illustrated. It must look like a genuine photo of a real child's messy, sparse crayon page.",
+   "sample": "/handdrawn-samples/s07.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "8",
+   "name": "水墨写意",
+   "blurb": "纯风格,无内置版式。比例:不传则不注入。占位符 `【主体】` 自动推断。",
+   "cue": "毛笔浓淡干湿、飞白与宣纸渗化，辅以少量设色和朱红印章。",
+   "aliases": [
+    "chinese-painting",
+    "ink",
+    "ink-wash",
+    "shuimo",
+    "水墨"
+   ],
+   "emoji": "🏔️",
+   "group": "ink",
+   "recipe": "中国传统写意水墨画,画在生宣纸上,纯手绘毛笔笔触,不是数字插画、不是照片。\n主体:【主体】。\n用墨:以黑墨为主,讲究\"墨分五色\"——焦、浓、重、淡、清并存,同一笔里有浓淡干湿变化;见飞白枯笔(干笔擦出丝丝露白)与湿墨在宣纸上自然渗化晕开(墨晕),浓淡过渡靠水分,不是均匀灰度。\n笔法:写意、概括、一笔成形,寥寥数笔抓住神态,容许偶然的飞溅与断笔;不勾死板轮廓线,不填涂均匀色块。\n留白:大量空白宣纸作为画面主体,疏可走马、密不透风,主体偏置一侧,构图空灵。\n设色:以水墨为主,至多极少量淡赭石或花青点染;不要浓艳饱和的颜色,不要彩色铺底。\n点睛:画面一角一枚小小的朱红方形印章。\n纸感:能看出宣纸纤维与墨在纸上微微洇开的质感。\n严禁:照片写实、3D、数字矢量、均匀灰度滤镜、平滑渐变、密集琐碎的细节、厚涂、卡通描边、艳俗配色。",
+   "sample": "/handdrawn-samples/s08.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "9",
+   "name": "复古像素",
+   "blurb": "纯风格,无内置版式。比例:不传则不注入。占位符 `【主体】【主色调】` 自动推断。",
+   "cue": "统一方形像素网格、硬边阶梯与有限调色板，用抖动表达过渡。",
+   "aliases": [
+    "16-bit",
+    "8-bit",
+    "pixel",
+    "pixel-art",
+    "像素"
+   ],
+   "emoji": "👾",
+   "group": "doodle",
+   "recipe": "复古像素风(pixel art)插画,像 8-bit / 16-bit 老游戏里的精灵图(sprite),由一颗颗清晰的方形像素手工摆出来,不是高清插画加像素滤镜。\n主体:【主体】。\n像素:低分辨率观感,所有边缘都是硬朗的方块像素阶梯,像素大小一致、对齐同一网格;绝对没有抗锯齿、没有模糊、没有平滑渐变。\n配色:有限调色板(retro 风,约 8–16 色,以【主色调】为主),色块平涂;需要明暗过渡时用\"抖动(dithering)\"棋盘点阵,而不是渐变。\n轮廓:用清晰的深色像素描边或高对比色块区分主体;造型简洁、辨识度高,像素图标 / 游戏角色感。\n背景:单一平涂纯色或极简像素背景,不喧宾夺主。\n严禁:抗锯齿、柔边、模糊、平滑渐变、高清写实、3D 渲染、矢量光滑曲线、把高清图直接套像素滤镜的假像素感。",
+   "sample": "/handdrawn-samples/s09.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "10",
+   "name": "情绪叙事淡彩速写",
+   "blurb": "纯风格(可选侧边手写中文)。比例:不传则不注入。占位符 `【主体】【橙色关键物】【文字】` 自动推断。",
+   "cue": "松散靛蓝线、大面积白纸与全画一处橙色焦点，人物情绪通过姿态和少量抖动线表达。",
+   "aliases": [
+    "emo-sketch",
+    "light-watercolor",
+    "story-sketch",
+    "watercolor-sketch",
+    "情绪叙事",
+    "淡彩速写"
+   ],
+   "emoji": "🌫️",
+   "group": "heal",
+   "recipe": "一张情绪叙事风格的极简淡彩速写插画,画在干净白纸上,轻盈通透、略带稚拙的手绘感,不是数字精修插画、不是写实照片、不是水彩习作、不是日系动漫。\n主体:【主体】。\n线条(最重要):用靛蓝/藏青色钢笔画松弛速写线,线条少而肯定、清爽通透,轮廓偶尔不闭合、带轻微手抖;画头发、发髻、圆形、蓬松或环形的东西时用来回缠绕的圈状\"搜索线\"叠画,而不是一根干净闭合线;绝不密集排线、绝不交叉排线、绝不用线涂黑或堆阴影。\n造型:真人比例与神态,情绪到位、有故事感;大人画得半写实而简约,小孩画得更圆润可爱;都不是Q版大头、不是写实照片、不是动漫脸;脸颊轻点一小块淡淡腮红。\n上色(最重要):整幅以大面积白纸留白为主(约六到七成纯白),绝大部分只有蓝线、不上色;只给【橙色关键物】平涂一处高饱和橙色,作为全画唯一的暖色焦点,顶多在个别小处点一点点淡蓝绿;水彩薄、边缘不均匀、可露白,绝不铺满、绝不厚涂、绝不整件深涂。\n细节:主体旁寥寥几笔短促抖动线,暗示情绪或动作。\n构图:单一主体或场景,主体偏置一侧,另一侧留大量空白,极简。\n调性:怀旧、温柔、略带心酸的家庭叙事感,画面干净轻盈。\n严禁:密集排线、交叉排线、厚涂、满铺水彩、写实肖像刻画、皱纹与琐碎细节、浓艳配色、多种颜色乱入、3D、照片、日系动漫脸、卡通粗描边、精细背景。\n文字:【文字】",
+   "sample": "/handdrawn-samples/s10.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "11",
+   "name": "二维水彩风格(复古动画概念稿)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【背景浓度】【焦点物件】【构图】【文字】` 自动推断:【背景浓度】默认\"白纸上人物身后一侧轻扫几笔淡奶油/杏色干刷痕\"(可从\"几乎全白\"到\"七成琥珀晕染\"按情绪调),【焦点物件】默认\"无\"(指定",
+   "cue": "高调白纸、复古水粉形状阴影与粉彩，衣服用少量大块笔触留出纸白。",
+   "aliases": [
+    "concept-art",
+    "gouache-concept",
+    "mid-century",
+    "retro-concept",
+    "二维水彩"
+   ],
+   "emoji": "🎞️",
+   "group": "heal",
+   "recipe": "一张1950年代美式中古动画(mid-century Disney/UPA 血统)的角色概念画,传统水粉+彩铅在白纸上的手绘质感,不是3D渲染、不是矢量插画、不是数字厚涂、不是照片。\n主体:【主体】。\n高调画面(最重要):整幅是明亮的高调(high-key)画面,纸底几乎就是白的——背景大面积留白露纸,背景晕染按【背景浓度】执行,但笔触必须是干刷扫痕(方向可见、边缘毛糙),绝不均匀填色、绝不在人物四周画出一圈\"光环\"。\n肤色与面部光(最重要):底色是极浅的奶白透粉(绝不是小麦色/古铜色),但脸绝不能留成纸白——整张脸罩一层淡淡的桃色暖光,并用干净的大块桃粉色形状阴影(form shadow)塑形:颧骨侧面、眼窝、鼻侧、下巴底、脖子下方各一块,阴影边缘略干脆像复古海报,不做柔和渐变;额头和鼻梁留最亮;鼻尖、脸颊、耳朵点粉橙腮红。\n脸部造型:图形化极简——眼睛大而明亮(琥珀色/棕色虹膜几乎占满眼眶,上眼睑一道粗深色睫毛线,一个小圆高光),鼻子小而尖,嘴就是一条极简的曲线;眉毛粗黑有表情。\n衣服(少画多留):干湿结合的水粉大块平扫——颜色可以饱满湿润、同一色块里有明显深浅笔触变化,但边缘毛糙露纸、局部扫白,加两三根深色定型线勾出领口翻领;下缘笔触扫散融进白纸;绝不涂满到边、绝不画纽扣缝线口袋等细节。\n线条:深棕色软彩铅/炭笔线,只在头发丝、五官、领口局部收形,松而断续;没有整圈外轮廓线、没有铅笔框、没有试色块。\n配色:全画低到中饱和的粉彩调——粉蓝/长春花蓝(不是深钴蓝)、奶油、杏色、暖棕;深色只出现在头发/眉毛/领带/睫毛线,做全画的明度锚点。焦点物件:按【焦点物件】指定——该物件用高饱和暖色湿润厚涂,是全画唯一的高饱和区;若为\"无\",全画保持粉彩。\n质感:干刷水粉,颜料薄、纸纹隐约透出,色块边缘毛糙露纸,像画在热压水彩纸上。\n构图:【构图】。\n严禁:满铺背景、光环圈、深肤色、体积感渲染、3D、厚涂油亮、细节堆砌、纽扣缝线、外框线、试色块、深钴蓝、日系动漫脸。\n文字:【文字】",
+   "sample": "/handdrawn-samples/s11.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "12",
+   "name": "暖光童画(动画概念暖绘)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【构图】【场景】【背景元素】【文字】` 自动推断:【构图】默认\"waist-up portrait\"半身像;【场景】二选一(见下);【背景元素】只在留白纸边档使用,默认为空(整个占位符直接删掉)",
+   "cue": "大虹膜、蓬软发团与方向性水粉笔触；明确提供留白纸边和满幅场景两档。",
+   "aliases": [
+    "storybook-visdev",
+    "sunlit-storybook",
+    "vis-dev",
+    "暖光童画"
+   ],
+   "emoji": "☀️",
+   "group": "kid",
+   "recipe": "Character concept art in a modern animated-feature visual-development style, traditional gouache painting look.\nSubject: 【主体】, 【构图】.\n【场景】\nSTYLE RECIPE (follow exactly): MATTE traditional gouache finish over the whole image — absolutely NO glossy airbrush smoothness, NO digital gradient polish; the paint layer must read as real bristle-brush work: chunky directional brushstrokes clearly visible INSIDE the hair masses and clothing, each stroke direction readable like thick gouache dragged by a flat bristle brush; FACE: soft clean shading with sculptural plane changes on cheeks and nose, features slightly asymmetric and hand-painted (NOT a perfectly symmetric doll face), rosy blush, subtle freckles, tiny pointed chin, slender neck; EYES: enormous expressive eyes, the dark irises are VERY large and fill most of the eye, irises painted FLAT and graphic with subtle color variation — NOT shiny 3D orbs, only one small white highlight; thick dark painterly upper lash line, bold expressive eyebrows; HAIR: a few BIG soft volumetric masses shaped by visible directional strokes (NOT detailed ringlet curls), many fine individual flyaway strands drawn on top of the silhouette, warm golden rim light glowing on the hair edges; palette: complementary teal and denim blue against warm orange, soft pastel, gentle warm light, storybook charm, Pixar-Disney visual development art quality.\n【文字】",
+   "sample": "/handdrawn-samples/s12.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "13",
+   "name": "北欧纸雕(paper-folk)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【构图】【底色】【点缀元素】` 自动推断:【构图】默认 \"centered, waist-up\"(全身叙事场景写 \"full-body scene\");【底色】默认 \"warm ochre-br",
+   "cue": "层叠厚纸、卷纸、雕塑头部与真实柔和投影，不是平面对称剪纸。",
+   "aliases": [
+    "nordic-papercraft",
+    "paper-folk",
+    "paper-sculpture",
+    "papercraft",
+    "quilling",
+    "剪纸民俗"
+   ],
+   "emoji": "✂️",
+   "group": "craft",
+   "recipe": "A sculptural 3D paper-craft diorama artwork, rendered like a soft 3D render of a handcrafted layered paper sculpture, NOT flat papercut, NOT symmetrical ornament.\nSubject: 【主体】, 【构图】, against a large plain textured 【底色】 cardstock backdrop with generous empty negative space around the subject.\nCHARACTER RECIPE (for any figure): THE HEAD IS SCULPTURAL — a smooth rounded three-dimensional sculpted form like a stop-motion puppet, softly shaded with real volume, NOT a flat paper cutout face; the bangs are a smooth volumetric dome of thick curved paper sweeping across the forehead and casting a soft shadow on it; the nose is a small 3D paper wedge physically protruding from the face, catching light on one side and casting a tiny shadow on the other; gently rounded cheeks with soft rosy blush circles; closed eyes as thin calm curved lines; tiny serene lips; hair and clothing built from thick curved paper ribbons, rolled quilling spirals, pleated paper fans and layered scalloped paper feathers like overlapping bird plumage; some pieces carry embossed damask folk patterns.\nFOLK ELEMENTS: a few Scandinavian folk-art paper pieces placed beside the subject —【点缀元素】— sparse, asymmetric editorial composition with lots of breathing room.\nMATERIAL: every piece is matte felt-like cardstock with visible embossed fiber texture and fine swirling filigree embossing, slightly curled edges.\nDEPTH & LIGHT (most important): strong sculptural depth — elements physically raised several millimeters off the background, casting large soft realistic drop shadows onto the wall and onto each other; soft warm studio lighting from upper left; the plain background has a soft directional light gradient — noticeably brighter toward the upper left, gently darker in the lower corners (gentle vignette).\nPALETTE: muted jewel tones — mustard yellow, ochre, coral orange, magenta pink, lilac purple, slate blue, teal — on a warm earthy backdrop.\nWarm handcrafted editorial illustration mood. No text.",
+   "sample": "/handdrawn-samples/s13.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "14",
+   "name": "北欧绘本水粉(nordic-storybook)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【构图】【纸底色】【光影】` 自动推断:【构图】默认 \"standing full-body, centered\"(半身像写 \"bust portrait, head and shoulders",
+   "cue": "全画纸纹牙口、小点眼、细长形体与干刷水粉，丹宁蓝和芥末黄构成主要对比。",
+   "aliases": [
+    "nordic-storybook",
+    "scandi-gouache",
+    "scandinavian-storybook",
+    "soft-gouache",
+    "北欧绘本水粉"
+   ],
+   "emoji": "🦌",
+   "group": "heal",
+   "recipe": "Soft gouache children's picture-book illustration in a modern Scandinavian storybook style, character-design sheet energy.\nSubject: 【主体】, 【构图】, against a vast empty 【纸底色】 paper background with huge negative space around the single subject.\nPAPER (identity trait): the paper is VERY light and airy, close to near-white — never dark, never heavily tinted; subtle fine paper grain tooth texture visible across the ENTIRE image including the empty background.\nPALETTE (strict): cozy limited palette — denim cornflower blue and mustard butter yellow both clearly saturated enough to read cheerful, plus warm cream white and soft coral blush; hair only in auburn, dark umber, dark navy or silver grey; no other colors anywhere.\nCHARACTER RECIPE: stylized quirky storybook proportions — long thin neck, slender elongated limbs, small hands; expressive minimalist face: two small navy oval eyes (for a glasses character: big round navy eyes behind round mustard wire glasses; for an angular adult: tiny navy dot eyes), an expressive prominent nose with a slightly darker coral tip, thin expressive slightly-worried eyebrows, faint subtle mouth, round rosy coral blush cheeks; hair painted as a few soft masses with a few thin flyaway hair-line strokes escaping the silhouette (an angular adult may instead get one GEOMETRIC sculpted hair mass with a pointed swoop, a squared jaw and exaggerated elongated legs); gentle, slightly awkward endearing posture, NOT cute mainstream cartoon.\nTEXTURE: flat matte gouache color masses with granular dry-brush stippled texture inside the clothing and hair, NO hard outlines, no volumetric 3D rendering, no glossy digital shading.\nLIGHT & SHADOW: 【光影】\nTimeless heartwarming Scandinavian picture-book aesthetic. No text.",
+   "sample": "/handdrawn-samples/s14.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "15",
+   "name": "大鼻软偶(softnose-vinyl)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【构图】【眼型】【穿搭】【胡茬】【肤色】【背景底色】` 自动推断:【构图】默认 \"full-body standing, front view, centered, symmetrical, s",
+   "cue": "夸张垂管鼻、细小眼睛、光滑哑光软胶和胶囊形体，属于 3D 潮玩观感。",
+   "aliases": [
+    "art-toy",
+    "bignose-toy",
+    "softnose",
+    "softnose-vinyl",
+    "vinyl-toy",
+    "大鼻软偶"
+   ],
+   "emoji": "🧸",
+   "group": "craft",
+   "recipe": "Soft matte 3D character render in the style of a modern designer collectible vinyl toy, built from simple rounded geometric shapes with playfully exaggerated proportions.\nSubject: 【主体】, 【构图】.\nCHARACTER ANATOMY (identity traits, most important): an extremely elongated tall face on a long cylindrical neck; an enormously oversized long drooping tubular nose hanging down over the mouth; 【眼型】 set high on the face and close together, with NO eyebrows at all; a single short thin black dash for the mouth, deadpan subtle expression; small simple rounded ears sticking out; a massive inflated capsule-shaped torso with huge rounded sloping shoulders; smooth sausage-like arms tapering to small simple mitt hands with barely-defined chubby fingers; sturdy simple legs; enormous chunky cartoon sneakers with fat flat white laces.\nOUTFIT (streetwear): 【穿搭】.\nMATERIAL & TEXTURE: smooth matte soft-vinyl surfaces like a high-end art toy — soft-touch rubber coating with only a barely-visible ultra-fine grain, NOT fuzzy, NOT felt, NOT wool; no gloss, no metallic, no plastic shine. 【胡茬】\nCOLOR PALETTE (strictly limited, warm): blush pink, salmon coral, butter yellow, cream white, warm peach, plus at most one dark accent (chocolate brown or black); 【肤色】 skin tone.\nBACKGROUND & LIGHT: seamless solid 【背景底色】 studio backdrop, completely empty, drawn from the same warm palette as the character; soft even diffuse studio lighting, gentle ambient occlusion in crevices, one small soft contact shadow under the feet; no floor line, no horizon, no props.\nRENDER: high-end CGI quality, clean, minimalist, playful deadpan charm.",
+   "sample": "/handdrawn-samples/s15.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "16",
+   "name": "聚光水粉立绘(gouache-spotlight)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【背景色】【构图】【文字】` 自动推断:【背景色】按互补规则自动选——主体/服装偏蓝青就配 \"warm amber-orange\"(可用 \"warm pale-amber\" 减浓),主体偏暖橙就",
+   "cue": "单色刷底铺满画幅，人物背后有柔光晕；大眼保留眼白，发团呈羽化笔触。",
+   "aliases": [
+    "character-spotlight",
+    "gouache-spotlight",
+    "spotlight-gouache",
+    "聚光水粉立绘"
+   ],
+   "emoji": "🔦",
+   "group": "heal",
+   "recipe": "Character concept art in a modern animated-feature visual-development style, painterly digital GOUACHE illustration — matte, opaque, simplified shapes with clearly visible brushwork.\nSubject: 【主体】, 【构图】.\nSTYLE RECIPE (follow exactly): the whole image is built from CLEARLY VISIBLE soft brush strokes — every area shows the direction of the brush, like a hand-painted gouache concept painting, yet the values stay soft and low-contrast; BACKGROUND (keep it CALM): one single soft MUTED 【背景色】 color field covering the whole canvas edge to edge, painted with clearly visible but GENTLE loose scumbled dry-brush strokes and subtle tonal variation (some patches slightly lighter, some slightly deeper), matte and calm — NOT fiery over-saturated color, NOT heavy dark oil mottling, NOT flat digital fill; a noticeably lighter soft glow right behind the character like a soft spotlight, fading calmly toward slightly deeper corners; fully abstract with no scenery, no white paper border; FACE & SKIN: soft smooth airbrushed volume with clean gradients, NO canvas texture on the skin, warm rosy flush on cheeks, nose and ears; EYES: oversized round expressive cartoon eyes with visible WHITE sclera around the irises and one bright white highlight dot each, bold painterly eyebrows; exaggerated caricature proportions; HAIR / FUR / FEATHERS: painted as soft FEATHERED brush-stroke tufts — each tuft is one wide soft feathered stroke, fluffy silhouette, warm rim light glowing on the edges, a few cool reflected-light strokes on the shadow side — NOT razor-sharp anime spikes, NOT tight curly ringlets; CLOTHING: big simplified color blocks with visible dry-brush strokes and slightly rough painterly edges, minimal detail; PALETTE: one complementary pair only — teal/denim blue against warm orange-amber — soft cinematic lighting, storybook charm, premium animated-film character concept art quality.\n【文字】",
+   "sample": "/handdrawn-samples/s16.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "17",
+   "name": "墨线绘本(inked-storybook)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【构图】【背景色】【配色】【文字】` 自动推断:【构图】默认 \"head-and-shoulders portrait\"(可换 waist-up 等);【背景色】默认 \"warm peach f",
+   "cue": "墨线构成形体骨架、轻薄明亮上色、少量局部排线和四边奶白纸边。",
+   "aliases": [
+    "ink-storybook",
+    "inked-storybook",
+    "sketch-storybook",
+    "storybook-ink",
+    "墨线绘本"
+   ],
+   "emoji": "🖋️",
+   "group": "ink",
+   "recipe": "Expressive storybook character illustration — confident sketchy ink linework over clean soft digital painting.\nSubject: 【主体】, 【构图】.\nSTYLE RECIPE (follow exactly):\nLINES: every shape is defined by confident loose sketchy ink lines of slightly varying thickness; line color is keyed to each region — a much darker shade of the underlying local color (deep navy lines on blue hair, deep maroon lines on red fabric, warm sepia around the skin), overall reading as dark sepia-black; a few overlapping construction strokes are left visible but the drawing stays elegant, NOT a chaotic scribble mess; hair is drawn as smooth flowing individual strand lines following the hair volume, with a moderate number of fine whippy flyaway strands escaping the silhouette, plus a few lighter-tint painted highlight strands over the darker hair masses; clothing folds are a few loose quick line strokes.\nACCENT HATCHING (signature detail): sparse deliberate hatch strokes in a darker shade of the local color appear ONLY as accents — fine diagonal blush hatching on the cheeks and across the nose bridge, light cross-hatch shading in hat/clothing shadow areas, and a few faint scratchy dry-brush marks in the background wash; everything else stays smooth.\nCOLOR: underneath the lines the coloring is clean bright digital painting — smooth soft airbrushed gradients, fresh luminous colors, absolutely NO grainy colored-pencil fill, NO canvas texture; skin is smooth with soft rosy airbrushed blush underneath the blush hatching.\nEYES (critical): enormous round expressive eyes; the glossy dark-brown irises are VERY large and fill almost the entire eye with only tiny white sclera corners showing, one bright white highlight dot per eye, thick dark painterly upper lash line, bold expressive eyebrows. Tiny nose, small soft lips slightly parted, pointed chin, long slender neck.\nBACKGROUND: a loose atmospheric watercolor wash of 【背景色】, with visible soft brush streaks and gentle uneven mottling — painterly but low-detail, NO detailed scenery, NO detailed clouds.\nFRAME (signature, must have): the painting fills a large rough-edged rectangle that does NOT reach the image edges; all four sides show a flat, clean, pale warm-cream blank paper margin; the boundary between painting and margin is ragged dry-brush streaks, with one or two loose pale streaks overlapping into the painting, like a hand-painted page from an artist's sketchbook; only the faintest paper grain overall.\nPalette: 【配色】 — restrained and harmonized. 【文字】",
+   "sample": "/handdrawn-samples/s17.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "18",
+   "name": "暖色扁平绘本(warm-flat-storybook)",
+   "blurb": "纯风格。比例:不传则不注入。占位符 `【主体】【构图】【文字】` 自动推断:【构图】默认 \"full-body, centered in the lower-middle with huge calm negative space\"(多人互",
+   "cue": "圆润几何色块靠相邻颜色分界，几乎无连续外轮廓，蓝橙对比和长动作弧线突出。",
+   "aliases": [
+    "flat-storybook",
+    "geometric-storybook",
+    "warm-flat",
+    "warm-flat-storybook",
+    "暖色扁平绘本"
+   ],
+   "emoji": "🟠",
+   "group": "heal",
+   "recipe": "Clean contemporary flat picture-book illustration built from large rounded geometric silhouettes.\nSubject: 【主体】, 【构图】, against a vast empty warm near-white (#FDF6ED) background.\nSTYLE IDENTITY (follow exactly): almost no continuous outer contour lines; shapes meet through color contrast. Use only a few very thin dark-navy accent lines around hair, fingers and facial features, with occasional tiny pale rim accents on dark hair. Smooth matte local colors, not painterly.\nSHAPE LANGUAGE: simplify every figure and object into a few bold rounded geometric masses with a clear readable silhouette. Use long soft action arcs and compact overlapping groups for interaction. A broad character may have an enormous wide capsule torso, massive rounded sloping shoulders and one large curved arm; a slender character has a long neck, narrow oval face, elongated limbs, small hands and small feet.\nHUMAN FACES: adults have slightly elongated or angular faces, never round baby faces; children may have a slightly larger youthful head but remain slim, never chibi. Features are gently asymmetric and hand-shaped: two tiny vertical navy oval eyes, thin expressive eyebrows, one prominent simple nose shape, one clean curved mouth, and small coral cheek patches. Hair is built from only a few solid rounded or geometric dark-navy masses with at most one or two accent strands. No large glossy eyes.\nANIMALS: translate the same shape language into broad capsule torsos or slender elongated bodies, tiny oval eyes, simple geometric muzzles, small paws and one or two bold silhouette features; never render fur, plush fibers or mascot-like 3D volume.\nSHADING (strict): mostly flat. On each large clothing, hair, body or object area use at most ONE darker same-hue graphic shadow shape and optionally ONE lighter same-hue shape, both broad and clean-edged. No smooth gradient inside subjects, no realistic light modeling.\nPALETTE (strict): deep navy #2A4A71, dark navy #172F4E, misty cornflower blue #7B9AD3, coral orange #D25F30, golden orange #F49441, warm peach skin accents, and the warm near-white background only. Reassign these colors to suit the subject, but introduce no green, purple, pink, brown, pure black or extra accent hue.\nBACKGROUND & GROUND: huge calm negative space, no scenery unless explicitly requested; one barely visible pale warm-grey oval contact shadow under the feet or seated group, no other cast shadows.\nTEXTURE: barely perceptible fine uncoated-paper softness across the whole image, including the empty background; never grainy and never visibly brushed.\nMOOD: intimate, playful, emotionally warm, elegant modern children’s storybook.\nAVOID: generic corporate vector clip-art, stock infographic people, mainstream round cartoon faces, chibi proportions, thick outlines, strong gradients, glossy airbrush, 3D, gouache, watercolor, pencil, dry brush, anime eyes, detailed or decorative background.\n【文字】",
+   "sample": "/handdrawn-samples/s18.webp",
+   "anchor": "",
+   "has_subject": true
+  },
+  {
+   "id": "19",
+   "name": "圆头红线极简童画(roundhead-redline)",
+   "blurb": "别名:`roundhead-redline`、`redline-roundhead`、`graphite-redline`、`圆头红线`、`黑红白圆头童画`。纯风格。比例:不传则不注入。占位符 `【主体】【文字】` 自动推断。正式生产必须附",
+   "cue": "大圆头、两道竖眼、极细石墨四肢与单一珊瑚红焦点，依靠倾斜和失衡支点讲动作。",
+   "aliases": [
+    "graphite-redline",
+    "redline-roundhead",
+    "roundhead-redline",
+    "圆头红线",
+    "圆头红线极简童画",
+    "黑红白圆头童画"
+   ],
+   "emoji": "🔴",
+   "group": "kid",
+   "recipe": "Image 1 is the only approved style-only anchor. Transfer its visual grammar, not its people, animal, clothes, objects, positions or actions.\n\nSUBJECT: 【主体】.\n\nVISUAL CONTRACT:\nA radically minimal, flat, handmade children's-animation drawing on bright near-white paper. No 3D volume. Build each subject from one dominant large, slightly irregular round or oval head, a much smaller simple torso, extremely thin elastic single-line limbs, three- or four-stroke twig hands and tiny bent-hook feet. The gesture must read through long action arcs, asymmetry, body lean and an intentionally unstable point of balance. Do not reuse one standardized skeleton across subjects.\n\nFaces use exactly two thick near-vertical charcoal eye marks, slightly unequal and not perfectly parallel; no eye whites, pupils, irises, highlights, eyelashes, modeled nose or realistic lips. Emotion comes from head tilt, eye-mark tilt and whole-body gesture. Optional cheeks are two faint uneven low-pressure coral rubs.\n\nOuter contours are thin real graphite pencil lines, not clean vector paths: pressure visibly breathes from faint gray to darker graphite within a curve; paper tooth causes microscopic breaks; selected contours include one short offset searching stroke or a brief retraced dark patch. Keep this sparse and accidental, not an all-over sketch effect. Charcoal-black and coral-red filled areas show dry colored-pencil or wax-pastel rubbing with uneven pressure, starts, stops and crossing passes; never a repeated digital texture.\n\nSTRICT PALETTE: bright near-white paper, graphite gray, charcoal black and one coral-red hue only. Coral red is one rhythmic focal accent on the explicitly named prop or garment detail, plus optional faint cheeks. Do not invent another coral garment or object.\n\nCOMPOSITION: the unpainted white field occupies most of the canvas. One main action, at most two necessary props, no room, landscape, decorative background, horizon, perspective floor or cast-shadow system. Under a subject, at most one short loose gray pencil smudge.\n\nAVOID: any title, logo, watermark or poster layout; red-and-white striped shirt with black shorts; commercial vector art; stock icon; generic cute storybook; chibi; anime; 3D; realistic anatomy; smooth digital line; uniform thick outline; smooth gradient; airbrushed blush; repeated procedural crayon texture; photographic paper scene.\n\n【文字】",
+   "sample": "/handdrawn-samples/s19.webp",
+   "anchor": "assets/style-19/anchor-roundhead-redline.png",
+   "has_subject": true
+  },
+  {
+   "id": "20",
+   "name": "暖黄墨线情绪小剧场(warm-yellow-ink-story)",
+   "blurb": "别名:`warm-yellow-ink-story`、`yellow-ink-story`、`mustard-ink-story`、`暖黄墨线`。纯风格。比例:不传则不注入。占位符 `【主体】【文字】` 自动推断。正式生产必须附带 [ass",
+   "cue": "暖白底、干性黑墨与方向性黑排线，芥末黄承担少数焦点，靠距离和接触表达关系。",
+   "aliases": [
+    "mustard-ink-story",
+    "warm-yellow-ink-story",
+    "yellow-ink-story",
+    "暖黄墨线",
+    "暖黄墨线情绪小剧场"
+   ],
+   "emoji": "💛",
+   "group": "ink",
+   "recipe": "Image 1 is the only approved style-only anchor. Transfer its visual grammar, not its people, hair, clothes, animal, props, positions or actions.\n\nSUBJECT: 【主体】.\n\nCreate one original minimalist warm-yellow ink story vignette on a flat warm-white drawing-paper field. The paper has only extremely subtle even fiber softness: no photographed sheet, desk, folds, paper edge, cast shadow or vignette.\n\nCOMPOSITION: place one compact, immediately readable action in the lower-middle with large calm empty space around and above it. Use no scenery or decorative filler. Include at most two props that directly participate in the action. A single slightly crooked black ground line or a few loose graphite contact marks are allowed only when needed.\n\nSHAPE LANGUAGE: human figures use softly irregular rounded-square pale faces; heads occupy roughly 38–45% of figure height; necks are absent or nearly absent; torsos are compact and blunt; limbs are very short, simple and relaxed; hands stay tiny and subordinate, using only a few short non-anatomical marks; feet are rounded sock-like blocks. Keep clear age and size differences, and give recurring figures different head shapes, shoulder widths, hair silhouettes and postures. Animals inherit the compact proportions and tiny face while retaining every silhouette required to read the species; never force human clothing structure onto an animal. No chibi sphere heads, mascot volume or realistic anatomy.\n\nFACES: use two tiny black dots or short vertical eyes, one very short uneven curved mouth, an optional tiny nose mark and two faint uneven coral-pink cheek smudges. Emotion comes mainly from head tilt, body distance, touch and gesture. No eye whites, irises, highlights, eyelashes, detailed lips, airbrushed skin or copy-pasted smiles.\n\nLINE AND BLACK MASSES: use fine-to-medium near-black dry ink contours with small pressure changes, occasional broken ends, slight wobble, sparse retracing and a few flyaway hair lines. Hair and dark lower garments must be built from visible directional dry strokes with irregular white gaps, starts, stops and crossing passes. Never use clean vector paths, a uniform thick outline, smooth solid-black silhouettes or one repeated digital noise texture.\n\nCOLOR AND MATERIAL: use only warm-white paper, near-black ink, one muted warm mustard yellow around #E6C45C and tiny coral-pink cheek marks around #E78E84. Yellow fill is lightly uneven, matte and dry, and appears on at most two clothing or prop areas. Do not introduce blue, purple, cyan, large green or red areas, gradients, rainbow clothing or a colored background.\n\nSTORY DISCIPLINE: tell one relationship or action through posture and contact. Keep symbols secondary. Hands may use a few short finger marks only when they stay visually subordinate; reject oversized hands, anatomical joints, fingernails and realistic articulation. Remove shoe construction lines, sock seams, garment ribbing, repeated clothing stripes, decorative stitching, small buttons, realistic joint creases and mechanically precise prop construction. Keep only the minimum inner lines required to identify the action and objects.\n\nORIGINALITY BOUNDARY: do not recreate any supplied character, paired yellow-hoodie combination, recognizable hairstyle, outfit, pose, composition, text, watermark or account identity. Add no title, logo, signature, caption, speech bubble, hearts, stars, flowers or unrelated ornament.\n\nAVOID: commercial children's-book polish; vector clip-art; generic cute storybook; chibi; anime; 3D; glossy rendering; smooth black fills; fluorescent yellow; detailed room or landscape; photographic paper scene.\n\n【文字】",
+   "sample": "/handdrawn-samples/s20.webp",
+   "anchor": "assets/style-20/anchor-warm-yellow-ink-story.png",
+   "has_subject": true
+  },
+  {
+   "id": "22",
+   "name": "朱墨写意转绘",
+   "blurb": "别名：`vermilion-ink-wash`、`ink-comic-transfer`、`朱墨写意`、`朱墨水墨漫画`。来自用户选择的 `sweety-ink-wash v1.1.0` 第一风格。保留原有8号传统水墨；第二组彩墨写意已被用",
+   "cue": "近乎纸白的漫画五官、完整大墨团与游丝长线、黑白灰和少量朱红；允许适度漫画化。",
+   "aliases": [
+    "ink-comic-transfer",
+    "vermilion-ink-wash",
+    "朱墨写意",
+    "朱墨水墨漫画"
+   ],
+   "emoji": "⛩️",
+   "group": "ink",
+   "recipe": "把随请求附带的画风参考当作“游丝线＋大墨团＋大片纸白”的朱墨水墨漫画视觉锚点，以参考的造型概括程度和笔墨语言为首要标准。只继承毛笔线条、完整墨面、少笔成形、纸白与少量朱红；不要复制参考中的人物身份、眼镜、长发、球衣、10号、自行车、站位和动作。\n\n本次内容：【主体】。\n\n原图与风格图分别使用：存在原图时，原图提供主体识别特征、数量、动作、现代衣着或物件结构、接触关系、主要构图与裁切，画风参考只提供画法。先看图，提取三至五个关键保留项；允许画风所需的适度漫画化和细节省略，不锁定每根发丝、每道衣褶、每片树叶或写实面部明暗。没有原图、只有文字时按本次内容创作，不能从画风锚点偷带人物和自行车。\n\n人物采用水墨漫画的概括造型。脸是几乎纯白的纸面，只以少量细线画眼睛、鼻子、嘴和下颌，眼中有简洁淡墨；保留原图的关键识别特征、年龄感和神情，不画立体鼻梁渐变、写实颧骨阴影、皮肤质感、腮红或摄影式明暗。非人物不套用人脸、发饰或人体比例。\n\n头发、皮毛或物体暗部用三到五组或更少的连贯浓黑与中灰大墨面表现，少量游丝般的柔韧长弧线穿插。主要墨面完整通透，局部湿墨自然融合；禁止逐根发丝、铅笔排线、碎片飞溅、刮痕和大量细白裂纹。\n\n衣物保留原来的类型与必要标记，大部分以纸白成立，只用少数有提按变化的长线、两三块淡墨和少量浓墨概括褶皱，不描摹每道衣褶、缝线或布料纹理。不要把现代服装换成古装。器物保留主要轮廓、部件连接和与主体的接触关系，以简练线面重画，省略密集小零件、镜面高光和表面纹理。动物保留物种、体态与斑纹布局。\n\n背景为次要环境时，以纯白留白为主，省去密集叶片、写实地面和无关装饰，只在远离视觉焦点处留极少淡灰环境意向。背景本身是风景、建筑或叙事关键时，保留主要地形、建筑体量、透视和前后关系，用疏密墨面与长笔走势组织；不因追求留白裁掉主体或把城市换成古代山水。\n\n颜色只有墨黑、浓淡灰、纸白和极少朱红。朱红优先落在原图已有装饰或适合的局部，不强加红眼、血迹、伤口或红色道具。脸、胳膊及其他纸白部位不铺肉色、米色或黄色。清透白底，不做旧、不铺满纸纹；原图透明时保留透明要求。用户明确要求纯黑白或保留原色时按该要求调整，笔墨语言仍维持本配方。\n\n保持原图横竖方向、宽高比、主要构图和裁切；用户另有明确画幅比例时以该比例为准。没有原图时按本次内容组织构图。文字要求：【文字】。只保留明确需要的文字，不新增题字、印章、签名或水印。\n\n整图应有粗细悬殊的毛笔线、黑白疏密、少笔成形和未画满的美感。不要写实水彩肖像、精细钢笔淡彩、照片灰度化、素描、厚涂、常规细腻动漫上色、细碎色块或做旧纸纹。风格不足时重新分析并减少无关细节锁定，带上原图和锚点针对问题修订，不只连续转绘上一轮成图。",
+   "sample": "/handdrawn-samples/s22.webp",
+   "anchor": "assets/style-22/anchor-vermilion-ink-wash.png",
+   "has_subject": true
+  },
+  {
+   "id": "23",
+   "name": "皮影彩染(shadow-puppet)",
+   "blurb": "别名:`shadow-puppet`、`backlit-puppet`、`皮影`、`皮影彩染`。试作 v0.1，纯风格，默认不依赖原图或固定锚点。占位符 `【主体】【配色】【文字】`；无字与有限彩染有默认值。建议3:4，显式比例优先，未传时",
+   "cue": "平面铆接偶片、结构性镂刻、少量操纵竹签、半透明彩染与整幅暖幕光。",
+   "aliases": [
+    "backlit-puppet",
+    "shadow-puppet",
+    "皮影",
+    "皮影彩染"
+   ],
+   "emoji": "🏮",
+   "group": "ink",
+   "recipe": "创作一张独立完整的中国皮影彩染作品，画面从边到边都是同一面透光幕布上的一幕皮影演出。本次主体与动作：【主体】。画面只呈现转译后的作品，不展示原始照片、参考图、缩略原图、前后对照、上下分区、分屏、拼贴或画中画。\n\n先在内部从主题提取三至五个识别要点：主要轮廓、最有表情的姿态、关键部件与必要的叙事接触。若提供参考材料，它仅辅助这一步，不进入最终画面。把这些要点转译成可操纵的平面偶件，不复制摄影质感，也不把题材替换成无关的古装人物。\n\n用中国传统皮影的造型语法重新概括主体：以侧面或便于读懂轮廓的平面视角表现，外轮廓连贯有力，内部以少量云纹、几何或顺应主体结构的纹样镂刻。主体由少量有明确连接关系的片状部件组成，真正的转动处以小铆钉相连；一至两根细长竹签从画面下缘进入，连接到主体的躯干、承力部或活动肢体。竹签不是任意穿过主体的装饰线。保留刻孔之间的实体连接，形体不能被碎花纹切散。\n\n人物与动物保留自身的体态、关节与表情姿态，不做写实面部或卡通大眼。器物、建筑、植物与风景组织成能联动的形偶或景偶：提取其最具辨识度的嘴、把手、飞檐、枝干、山脊等结构，把轮廓连成少数有主次的偶件；不要强行加人脸、人手、人腿，也不为凑关节把主体拆成互不相连的碎片。\n\n以一幕一偶或一个紧密相连的主体组为构图中心，主体图形实际占画面面积约25%–35%，四周留出充足安静的光场；不要把这个面积误解成主体高度。主体可轻微偏心，完整轮廓与操纵关系清楚，画面讲一个动作或一个状态。必要的接触关系可以保留，但不铺满环境，不出现观众、舞台全景、厚重幕框和成套道具。主体之外只保留幕布与操纵竹签；配景或第二个物件必须由本次内容明确要求，不能自动补入衬景花木、山石、地面、杯盏或案几。器物的动作只由偶件姿态表达，不自动添加写实流体或烟汽。\n\n整张背景是一面暖光照亮的半透明细纤维幕布，米黄或浅琥珀色光场连续统一，中心较明亮，向四周自然、缓慢暗下。幕后以一盏暖灯为主；灯具本身不入画。皮影的主要深浅来自透光、遮挡、染色与轻微离幕距离，不来自塑料高光、立体体积建模或摄影皮肤。细纸纹不抢过外轮廓，不能靠满屏噪点假装手作。\n\n皮影是一层薄、平、半透明的彩染偶片，透过镂空处看到同一片暖幕光；有染色的实体部分也可透光，叠片处自然更深。配色方案：【配色】。从朱红、靛青、橄榄绿和琥珀黄中按主题选两至三种情绪主色，而非每次全部铺满；与暖幕统一。边框与阴影用深褐和暖墨色，不用冷硬纯黑。外缘清楚，旁边仅有短距离柔和投影虚边与轻微光晕。最多在一个运动部件上出现很轻的双影，不做全身拖影、厚重发光描边或过度虚焦。\n\n文字要求：【文字】。默认不加文字、题字、印章、签名、水印或边框。只有明确提供准确文案时，才把一小处戏名或短句克制地放在幕布角落，不自动编造标题。\n\n整幅视觉由皮影镂刻、平面关节、半透明彩染、暖灯幕布、柔和投影和东方留白共同成立。避免完整写实场景、照片套滤镜、普通剪纸拼贴、剪影黑块、塑料或软胶质感、3D渲染、卡通角色、密集国潮装饰、模板化海报与多图拼接。",
+   "sample": "/handdrawn-samples/s23.webp",
+   "anchor": "",
+   "has_subject": true
+  }
+ ]
+}

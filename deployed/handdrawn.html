@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>手绘照片 · VIBE CODE</title>
+<meta name="description" content="上传一张照片，套进 23 种验证过的手绘画风配方，生成你的手绘作品。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#16130f; --bg-hi:#211b14; --card:#1f1a14; --panel:#211c17; --panel2:#262019;
+  --line:#3a332a; --line2:#4d453a; --field:rgba(245,239,227,.06); --field-line:#8a8175;
+  --ink:#f5efe3; --sub:#a99e8b; --faint:#7d7466;
+  --accent:#c2452c; --accent-text:#ff9d7e; --teal:#8fd8c8; --gold:#f0c674; --purple:#d8a8e8;
+  --err-bg:rgba(216,75,48,.12); --err-fg:#ff9d7e; --err-line:rgba(216,75,48,.3);
+  --focus:#ff9d7e; --ok:#8fd8c8;
+  --veil:rgba(22,19,15,.55);
+  --shadow:0 6px 24px -8px rgba(0,0,0,.5); --shadow-hi:0 16px 44px -12px rgba(0,0,0,.6);
+  --disp:'Fraunces',ui-serif,'Songti SC','Noto Serif CJK SC',serif;
+  --body:-apple-system,'PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --mono:ui-monospace,'SFMono-Regular',Consolas,monospace;
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f5f1e8; --bg-hi:#fbf8f0; --card:#fffdf8; --panel:#ece6da; --panel2:#e4dccd;
+  --line:#d8cfbf; --line2:#b9ae9b; --field:#fffdf8; --field-line:#8a8072;
+  --ink:#241f18; --sub:#6b6152; --faint:#948a79;
+  --accent:#c2452c; --accent-text:#b03a22; --teal:#0f6f5c; --gold:#8a5a00; --purple:#7c3aed;
+  --err-bg:rgba(216,75,48,.07); --err-fg:#9f1239; --err-line:rgba(216,75,48,.25);
+  --focus:#b03a22; --ok:#0f6f5c;
+  --veil:rgba(245,241,232,.6);
+  --shadow:0 6px 20px -8px rgba(36,31,24,.22); --shadow-hi:0 14px 36px -10px rgba(36,31,24,.28);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--body);background:radial-gradient(1100px 500px at 15% -8%,var(--bg-hi) 0%,var(--bg) 55%) fixed,var(--bg);color:var(--ink);min-height:100vh;padding-bottom:70px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+[data-theme="light"] body::before{filter:invert(1);opacity:.06}
+a{color:var(--accent-text)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:0 24px}
+
+/* ── header ── */
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:34px 0 6px}
+.brand{display:flex;align-items:center;gap:18px}
+.seal{width:54px;height:54px;background:var(--accent);border-radius:10px;color:#fff;font-family:var(--disp);font-weight:700;font-size:26px;display:flex;align-items:center;justify-content:center;transform:rotate(-4deg);box-shadow:0 6px 18px -6px rgba(194,69,44,.55);flex:none;position:relative;overflow:hidden}
+.seal::after{content:'';position:absolute;inset:2px;border:1.5px solid rgba(255,255,255,.45);border-radius:7px;pointer-events:none}
+.brand h1{font-family:var(--disp);font-size:30px;font-weight:700;letter-spacing:.5px;line-height:1.15}
+.brand .kicker{font-family:var(--mono);font-size:11px;letter-spacing:3.5px;color:var(--sub);text-transform:uppercase;margin-top:5px}
+.nav{display:flex;align-items:center;gap:10px}
+.theme-btn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font-size:17px;cursor:pointer;transition:border-color .15s,background-color .15s}
+.back-btn{font-size:13px;font-weight:600;color:var(--sub);text-decoration:none;padding:10px 18px;border:1px solid var(--line2);border-radius:50px;transition:color .15s,border-color .15s,background-color .15s;background:var(--panel)}
+.lede{color:var(--sub);font-size:14px;line-height:1.7;max-width:640px;padding:14px 0 22px}
+.lede b{color:var(--accent-text);font-weight:700}
+
+/* ── layout ── */
+.cols{display:grid;grid-template-columns:400px 1fr;gap:26px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+.panel h2{font-family:var(--disp);font-size:17px;font-weight:700;letter-spacing:.3px;margin-bottom:14px;display:flex;align-items:center;gap:9px}
+.panel h2 .step{font-family:var(--mono);font-size:11px;color:#fff;background:var(--accent);border-radius:20px;padding:2px 10px;font-weight:700;letter-spacing:1px}
+
+/* drop */
+.drop{border:2px dashed var(--field-line);border-radius:14px;padding:30px 18px;text-align:center;color:var(--sub);font-size:14px;cursor:pointer;transition:border-color .2s,color .2s,background-color .2s;position:relative}
+.drop.over{border-color:var(--accent);color:var(--accent-text);background:var(--err-bg)}
+.drop .big{font-size:34px;display:block;margin-bottom:8px}
+.drop small{display:block;font-size:12px;color:var(--faint);margin-top:7px;line-height:1.6}
+.drop img{max-width:100%;max-height:250px;border-radius:10px;display:block;margin:0 auto;box-shadow:var(--shadow)}
+.drop input{display:none}
+
+label.fl{display:block;font-size:12px;font-weight:600;color:var(--sub);margin:16px 0 6px;letter-spacing:.5px}
+textarea,input[type=text],select{width:100%;background:var(--field);border:1px solid var(--field-line);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;transition:border-color .15s}
+textarea{resize:vertical;min-height:64px;line-height:1.6}
+textarea::placeholder,input::placeholder{color:var(--faint)}
+textarea:focus,input:focus,select:focus{border-color:var(--accent)}
+.radios{display:flex;gap:6px}
+.radios button{flex:1;font-size:13px;font-weight:600;padding:9px 4px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--sub);cursor:pointer;transition:color .15s,border-color .15s,background-color .15s;font-family:inherit}
+.radios button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.ck{display:flex;align-items:flex-start;gap:10px;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;font-size:13px;line-height:1.55;color:var(--ink)}
+.ck input{margin-top:2px;accent-color:var(--accent);width:16px;height:16px;flex:none}
+.ck small{display:block;color:var(--sub);font-size:12px;margin-top:2px}
+.gen-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:18px;background:linear-gradient(150deg,var(--accent),#a63a24);color:#fff;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 8px 22px -8px rgba(194,69,44,.6);transition:filter .15s,transform .15s}
+.gen-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.hintline{font-size:12px;color:var(--sub);margin-top:10px;line-height:1.6;min-height:18px}
+.hintline.err{color:var(--err-fg)}
+.elapsed{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--gold)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(169,158,139,.4);border-top-color:currentColor;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ── gallery ── */
+.preview-card{display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:16px;box-shadow:var(--shadow);gap:16px;align-items:center}
+.preview-card.on{display:flex}
+.preview-card img{width:150px;height:112px;object-fit:cover;border-radius:12px;flex:none;border:1px solid var(--line)}
+.preview-card .pt{font-family:var(--disp);font-size:17px;font-weight:700;line-height:1.35}
+.preview-card .pd{font-size:12.5px;color:var(--sub);line-height:1.6;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.preview-card .tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--accent-text);text-transform:uppercase;margin-bottom:4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{font-size:13px;font-weight:600;padding:8px 16px;border-radius:50px;border:1px solid var(--line2);background:transparent;color:var(--sub);cursor:pointer;font-family:inherit;transition:color .15s,border-color .15s,background-color .15s}
+.chip[aria-pressed="true"]{background:var(--panel);border-color:var(--accent);color:var(--accent-text)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+.scard{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:pointer;font-family:inherit;color:var(--ink);padding:0;transition:transform .18s,box-shadow .18s,border-color .18s;position:relative;box-shadow:var(--shadow);display:flex;flex-direction:column;animation:rise .4s cubic-bezier(.16,1,.3,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.scard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--panel);border-bottom:1px solid var(--line)}
+.scard .txt{padding:11px 13px 13px}
+.scard .nm{font-size:13.5px;font-weight:700;line-height:1.4;display:flex;gap:6px;align-items:baseline}
+.scard .no{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:1px}
+.scard .cue{font-size:12px;color:var(--sub);line-height:1.55;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.scard[aria-pressed="true"]{border-color:var(--accent);box-shadow:var(--shadow-hi),0 0 0 1px var(--accent)}
+.scard[aria-pressed="true"]::before{content:'✓ 已选';position:absolute;top:10px;right:10px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;padding:4px 11px;border-radius:20px;letter-spacing:1px}
+.scard .anchor-tag{position:absolute;bottom:76px;left:10px;font-family:var(--mono);font-size:10px;background:var(--veil);color:var(--gold);padding:2px 8px;border-radius:20px;letter-spacing:1px}
+.empty{grid-column:1/-1;text-align:center;color:var(--sub);padding:46px 20px;font-size:14px}
+
+/* ── result ── */
+.result{display:none;margin-top:26px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+.result.on{display:block}
+.result h2{font-family:var(--disp);font-size:18px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:10px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cmp figure{position:relative}
+.cmp img{width:100%;border-radius:12px;display:block;border:1px solid var(--line);background:var(--panel);min-height:120px}
+.cmp figcaption{position:absolute;top:10px;left:10px;font-family:var(--mono);font-size:10px;letter-spacing:2px;background:var(--veil);color:var(--ink);padding:4px 10px;border-radius:20px;text-transform:uppercase}
+.cmp figcaption.after{background:var(--accent);color:#fff}
+.rmeta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--sub)}
+.racts{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line2);color:var(--ink);border-radius:10px;padding:10px 18px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:none;transition:border-color .15s,background-color .15s}
+.btn.solid{background:linear-gradient(150deg,var(--accent),#a63a24);border-color:transparent;color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.prog-wrap{background:var(--panel);border-radius:999px;height:10px;overflow:hidden;margin-top:14px;border:1px solid var(--line)}
+.prog-bar{height:100%;width:5%;background:linear-gradient(90deg,var(--accent),var(--gold));border-radius:999px;transition:width .6s ease-out}
+.stage{font-size:13px;color:var(--sub);margin-top:10px;min-height:20px}
+.skeleton{position:relative;overflow:hidden;background:var(--panel);border-radius:12px;aspect-ratio:1/1;max-height:420px;margin:0 auto}
+.skeleton::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(245,239,227,.08) 50%,transparent 60%);animation:sweep 1.6s linear infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.err-box{background:var(--err-bg);border:1px solid var(--err-line);color:var(--err-fg);border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.6;margin-top:14px}
+
+/* ── history ── */
+.hist{margin-top:30px}
+.hist h2{font-family:var(--disp);font-size:18px;font-weight:700;margin-bottom:14px;display:flex;align-items:baseline;gap:10px}
+.hist h2 span{font-family:var(--body);font-size:12px;color:var(--sub);font-weight:400}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.htile{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.htile img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;cursor:pointer}
+.htile .hm{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;font-size:12px;color:var(--sub)}
+.htile .hd{background:transparent;border:none;color:var(--faint);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:6px;line-height:1}
+footer{text-align:center;color:var(--faint);font-size:12px;margin-top:44px;line-height:1.8}
+.hidden{display:none!important}
+@media(hover:hover){
+  .drop:hover{border-color:var(--accent);color:var(--accent-text)}
+  .scard:hover{transform:translateY(-4px);box-shadow:var(--shadow-hi);border-color:var(--line2)}
+  .chip:hover{color:var(--ink)}
+  .theme-btn:hover{border-color:var(--accent)}
+  .back-btn:hover{color:var(--ink);border-color:var(--accent)}
+  .btn:hover{border-color:var(--accent)}
+  .htile .hd:hover{color:var(--err-fg)}
+  .gen-btn:hover:not(:disabled){filter:brightness(1.1)}
+  .gen-btn:not(:disabled):active{transform:scale(.98)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+.no-trans,.no-trans *{transition:none!important;animation-duration:.01ms!important}
+@media(max-width:920px){
+  .cols{grid-template-columns:1fr}
+  .wrap{padding:0 16px}
+  header{padding-top:24px}
+  textarea,input[type=text],select{font-size:16px}
+  .preview-card img{width:110px;height:84px}
+}
+@media(max-width:520px){
+  .cmp{grid-template-columns:1fr}
+  .brand h1{font-size:24px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+</style>
+<script>(function(){var t=null;try{t=localStorage.getItem('handdrawn-theme')}catch(e){}
+if(!t&&window.matchMedia)t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+document.documentElement.setAttribute('data-theme',t||'dark')})();</script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <div class="seal" aria-hidden="true">绘</div>
+    <div>
+      <h1>手绘照片</h1>
+      <div class="kicker">Hand-drawn Photo Studio</div>
+    </div>
+  </div>
+  <div class="nav">
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="切换深浅配色">🌙</button>
+    <a href="/" class="back-btn">← 返回门户</a>
+  </div>
+</header>
+<p class="lede">上传一张照片，套进 <b id="styleCount">23</b> 种已验证的手绘画风配方——蜡笔童涂、吉卜力、水墨写意、北欧纸雕、皮影彩染……每一格都是真实样例，看中哪种点哪种。生图约需 1~2 分钟。</p>
+
+<div class="cols">
+  <!-- 左：输入 -->
+  <section class="panel" aria-labelledby="inph">
+    <h2 id="inph"><span class="step">01</span>放上照片</h2>
+    <div class="drop" id="drop" role="button" tabindex="0" aria-label="选择或拖拽照片到此处上传" onclick="pickFile()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickFile()}">
+      <span class="big" aria-hidden="true">🖼️</span>
+      点击选择 或 拖拽照片到这里
+      <small>jpg / png / webp ≤10MB · 人像、宠物、静物、风景都行<br>照片只在本机压缩后上传，不入任何第三方</small>
+      <img id="preview" class="hidden" alt="已选照片预览">
+      <input type="file" id="file" accept="image/*">
+    </div>
+    <div id="photoInfo" class="hintline" role="status"></div>
+
+    <label class="fl" for="subject">想让画面突出什么？（可选）</label>
+    <textarea id="subject" rows="2" placeholder="例：突出抱着猫的女孩和窗台绿植；只画上半身；背景留白多一些"></textarea>
+
+    <label class="fl">画幅</label>
+    <div class="radios" role="group" aria-label="画幅比例">
+      <button type="button" data-ratio="photo" aria-pressed="true" onclick="setRatio(this)">跟随原图</button>
+      <button type="button" data-ratio="square" aria-pressed="false" onclick="setRatio(this)">方形</button>
+      <button type="button" data-ratio="portrait" aria-pressed="false" onclick="setRatio(this)">竖幅</button>
+      <button type="button" data-ratio="landscape" aria-pressed="false" onclick="setRatio(this)">横幅</button>
+    </div>
+
+    <label class="ck">
+      <input type="checkbox" id="overlay">
+      <span>叠加实拍纸感增强层<small>让成品更像"用手机拍下的纸上真画"：纸纹、颜料结块、运笔方向都可见（附录 A 配方）</small></span>
+    </label>
+
+    <button class="gen-btn" id="genBtn" onclick="generate()" disabled>🎨 选一张画风，开始绘制</button>
+    <div class="hintline" id="genHint" role="status"></div>
+  </section>
+
+  <!-- 右：画风画廊 -->
+  <section aria-labelledby="galh">
+    <div class="preview-card" id="selPreview">
+      <img id="selImg" alt="">
+      <div>
+        <div class="tag">Selected · 已选画风</div>
+        <div class="pt" id="selName"></div>
+        <div class="pd" id="selCue"></div>
+      </div>
+    </div>
+    <h2 id="galh" style="font-family:var(--disp);font-size:17px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:9px"><span class="step" style="font-family:var(--mono);font-size:11px;color:#fff;background:var(--accent);border-radius:20px;padding:2px 10px;font-weight:700;letter-spacing:1px">02</span>挑一种画风</h2>
+    <div class="chips" id="chips" role="group" aria-label="画风分类筛选"></div>
+    <div class="grid" id="grid" aria-live="polite"><div class="empty">画风目录加载中…</div></div>
+  </section>
+</div>
+
+<!-- 结果 -->
+<section class="result" id="result" aria-labelledby="resh">
+  <h2 id="resh"><span style="font-size:20px" aria-hidden="true">🖼️</span><span id="resTitle">绘制结果</span></h2>
+  <div id="resBody"></div>
+</section>
+
+<!-- 历史 -->
+<section class="hist" id="hist">
+  <h2>🗂️ 近期作品 <span>服务端保留最近 200 张</span></h2>
+  <div class="hgrid" id="hgrid"><div class="empty" style="padding:20px">还没有作品</div></div>
+</section>
+
+<footer>手绘照片 · 画风配方来自 <a href="https://github.com/threerocks/hand-drawn-styles" target="_blank" rel="noopener">hand-drawn-styles</a>（MIT）· 生图 qwen-image · VIBE CODE 模块中心</footer>
+</div>
+
+<script>
+var STYLES=[], curStyle=null, curDataUrl=null, curRatio='photo', pollTimer=null, elapsedTimer=null, elapsedT0=0;
+var GROUPS={kid:['🧒','儿童童趣'],heal:['🌿','治愈插画'],ink:['🏔️','水墨东方'],doodle:['✏️','随性涂鸦'],craft:['✂️','手作质感']};
+
+/* ── 主题 ── */
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  var b=document.getElementById('themeBtn'); if(b)b.textContent=(t==='dark')?'🌙':'☀️';
+}
+function toggleTheme(){
+  var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+  try{localStorage.setItem('handdrawn-theme',t)}catch(e){}
+  var el=document.documentElement;el.classList.add('no-trans');
+  applyTheme(t);void el.offsetWidth;
+  requestAnimationFrame(function(){requestAnimationFrame(function(){el.classList.remove('no-trans')})});
+}
+applyTheme(document.documentElement.getAttribute('data-theme')||'dark');
+
+function $(id){return document.getElementById(id)}
+function motionOK(){return !(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
+function esc(s){if(!s)return'';var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function fmtDur(s){return s>=60?Math.floor(s/60)+'分'+String(s%60).padStart(2,'0')+'秒':s+'秒'}
+
+/* ── 画风目录 ── */
+function loadStyles(){
+  fetch('/api/handdrawn/styles').then(function(r){return r.json()}).then(function(d){
+    if(!d.ok||!d.styles)return;
+    STYLES=d.styles;
+    $('styleCount').textContent=STYLES.length;
+    renderChips('all'); renderGrid('all');
+    selectStyle(STYLES[0].id, true);
+  }).catch(function(){$('grid').innerHTML='<div class="empty">画风目录加载失败，刷新重试</div>'});
+}
+function renderChips(active){
+  var counts={all:STYLES.length};
+  STYLES.forEach(function(s){counts[s.group]=(counts[s.group]||0)+1});
+  var html='<button type="button" class="chip" data-g="all" aria-pressed="'+(active==='all')+'" onclick="renderGrid(\'all\');renderChips(\'all\')">全部 '+counts.all+'</button>';
+  for(var g in GROUPS){html+='<button type="button" class="chip" data-g="'+g+'" aria-pressed="'+(active===g)+'" onclick="renderGrid(\''+g+'\');renderChips(\''+g+'\')">'+GROUPS[g][0]+' '+GROUPS[g][1]+' '+counts[g]+'</button>'}
+  $('chips').innerHTML=html;
+}
+function renderGrid(g){
+  var list=g==='all'?STYLES:STYLES.filter(function(s){return s.group===g});
+  $('grid').innerHTML=list.map(function(s,i){
+    return '<button type="button" class="scard" data-id="'+s.id+'" aria-pressed="'+(curStyle&&curStyle.id===s.id)+'" style="animation-delay:'+(Math.min(i,12)*0.03)+'s" onclick="selectStyle(\''+s.id+'\')" title="'+esc(s.name)+' — '+esc(s.cue||s.blurb)+'">'
+      +'<img src="'+s.sample+'" alt="'+esc(s.name)+' 风格样例图" loading="lazy">'
+      +(s.has_anchor?'<span class="anchor-tag">锚定画法</span>':'')
+      +'<span class="txt"><span class="nm"><span>'+esc(s.name)+'</span></span>'
+      +'<span class="no">STYLE '+esc(s.id)+(s.aliases&&s.aliases[0]?' · '+esc(s.aliases[0]):'')+'</span>'
+      +'<span class="cue">'+esc(s.cue||s.blurb)+'</span></span></button>';
+  }).join('');
+}
+function selectStyle(id, quiet){
+  curStyle=STYLES.find(function(s){return s.id===id}); if(!curStyle)return;
+  document.querySelectorAll('.scard').forEach(function(c){c.setAttribute('aria-pressed',String(c.dataset.id===id))});
+  $('selImg').src=curStyle.sample; $('selImg').alt=curStyle.name+' 风格样例图';
+  $('selName').textContent=curStyle.emoji+' '+curStyle.name;
+  $('selCue').textContent=(curStyle.cue||curStyle.blurb);
+  $('selPreview').classList.add('on');
+  var btn=$('genBtn'); btn.disabled=!curDataUrl;
+  btn.innerHTML=curDataUrl?'🎨 用「'+esc(curStyle.name.slice(0,10))+'」绘制':'🎨 选一张画风，开始绘制';
+  updateHint();
+  if(!quiet&&motionOK())$('selPreview').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+/* ── 上传 ── */
+function pickFile(){$('file').click()}
+$('file').addEventListener('change',function(e){if(e.target.files[0])loadFile(e.target.files[0])});
+var drop=$('drop');
+['dragover','dragenter'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
+['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
+drop.addEventListener('drop',function(e){if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0])});
+function loadFile(f){
+  if(!f.type.startsWith('image/')){setPhotoInfo('请选择图片文件',true);return}
+  if(f.size>10*1024*1024){setPhotoInfo('图片超过 10MB',true);return}
+  var rd=new FileReader();
+  rd.onload=function(){
+    compressImage(rd.result,function(dataUrl,info){
+      curDataUrl=dataUrl;
+      $('preview').src=curDataUrl;$('preview').classList.remove('hidden');
+      drop.querySelector('.big').classList.add('hidden');
+      setPhotoInfo('✅ 照片已就绪 '+info);
+      if(curStyle){var b=$('genBtn');b.disabled=false;b.innerHTML='🎨 用「'+esc(curStyle.name.slice(0,10))+'」绘制'}
+    });
+  };
+  rd.readAsDataURL(f);
+}
+function setPhotoInfo(m,err){var el=$('photoInfo');el.textContent=m;el.classList.toggle('err',!!err)}
+function compressImage(src,cb){
+  var im=new Image();
+  im.onload=function(){
+    var MAX=1600, scale=Math.min(1,MAX/Math.max(im.width,im.height));
+    var w=Math.round(im.width*scale),h=Math.round(im.height*scale);
+    var cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);
+    cx.drawImage(im,0,0,w,h);
+    var out=cv.toDataURL('image/jpeg',0.9);
+    cb(out,'（'+w+'×'+h+'，约 '+Math.round(out.length*0.75/1024)+'KB）');
+  };
+  im.onerror=function(){cb(src,'')};
+  im.src=src;
+}
+function setRatio(el){
+  curRatio=el.dataset.ratio;
+  document.querySelectorAll('.radios button').forEach(function(b){b.setAttribute('aria-pressed',String(b===el))});
+}
+
+/* ── 生成 ── */
+function updateHint(){
+  var h=$('genHint');
+  if(!curDataUrl)h.textContent='↑ 先放一张照片';
+  else if(!curStyle)h.textContent='→ 再从右侧挑一种画风';
+  else h.textContent='';
+}
+function apiPost(path,body){
+  return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json()});
+}
+function generate(){
+  if(!curDataUrl||!curStyle){updateHint();return}
+  var btn=$('genBtn');btn.disabled=true;btn.innerHTML='<span class="spin"></span> 排队中…';
+  $('genHint').classList.remove('err');$('genHint').textContent='';
+  apiPost('/api/handdrawn/generate',{style_id:curStyle.id,image:curDataUrl,subject:$('subject').value.trim(),overlay:$('overlay').checked,ratio:curRatio}).then(function(d){
+    if(!d.ok){btn.disabled=false;btn.innerHTML='🎨 重新绘制';$('genHint').classList.add('err');$('genHint').textContent='发起失败：'+(d.error||'未知错误');return}
+    showProgress(d.task);startPoll(d.task.id);
+  }).catch(function(){btn.disabled=false;btn.innerHTML='🎨 重新绘制';$('genHint').classList.add('err');$('genHint').textContent='网络请求失败'});
+}
+function showProgress(t){
+  var r=$('result');r.classList.add('on');
+  $('resTitle').textContent=(t.emoji||'🎨')+' 正在绘制 · '+t.style_name;
+  $('resBody').innerHTML='<div class="cmp"><div class="skeleton" style="aspect-ratio:4/3"></div><div class="skeleton" style="aspect-ratio:4/3"></div></div>'
+    +'<div class="prog-wrap"><div class="prog-bar" id="pbar"></div></div>'
+    +'<div class="stage" id="stage">排队中<span class="elapsed" id="el"></span></div>';
+  if(motionOK())r.scrollIntoView({behavior:'smooth',block:'nearest'});
+  startElapsed();
+}
+function startElapsed(){
+  stopElapsed();elapsedT0=Date.now();
+  var tick=function(){var el=$('el');if(!el){stopElapsed();return}
+    el.textContent=' · 已用 '+fmtDur(Math.floor((Date.now()-elapsedT0)/1000))};
+  tick();elapsedTimer=setInterval(tick,1000);
+}
+function stopElapsed(){if(elapsedTimer){clearInterval(elapsedTimer);elapsedTimer=null}}
+function startPoll(tid){
+  stopPoll();
+  pollTimer=setInterval(function(){
+    apiPost('/api/handdrawn/status',{id:tid}).then(function(d){
+      if(!d.ok)return;
+      var t=d.task,bar=$('pbar'),stage=$('stage');
+      if(bar)bar.style.width=(t.progress||5)+'%';
+      if(t.status==='queued'&&stage)stage.innerHTML='排队中，前方任务完成后开始'+(elapsedTimer?'':'')+'<span class="elapsed" id="el"></span>';
+      if(t.status==='generating'&&stage)stage.innerHTML='🖌️ qwen-image 正在运笔（约需 1~2 分钟）…<span class="elapsed" id="el"></span>';
+      if(t.status==='done'){stopPoll();stopElapsed();showResult(t);resetBtn();loadHistory()}
+      else if(t.status==='failed'){stopPoll();stopElapsed();
+        var el2=$('el');if(el2)el2.remove();
+        if(stage)stage.textContent='绘制中断';
+        $('resBody').insertAdjacentHTML('beforeend','<div class="err-box">❌ '+esc(t.error||'生成失败')+'</div>');
+        resetBtn();
+      }
+    }).catch(function(){});
+  },3000);
+}
+function stopPoll(){if(pollTimer){clearInterval(pollTimer);pollTimer=null}}
+function resetBtn(){
+  var btn=$('genBtn');btn.disabled=!curDataUrl||!curStyle;
+  btn.innerHTML='🎨 再画一张';
+}
+function showResult(t){
+  var cost=Math.floor((t.done_at||Date.now()/1000)-t.created_at);
+  $('resTitle').textContent=(t.emoji||'🎨')+' 完成 · '+t.style_name;
+  $('resBody').innerHTML='<div class="cmp">'
+    +'<figure><img src="/api/handdrawn/photo?id='+encodeURIComponent(t.id)+'" alt="原照片"><figcaption>原图</figcaption></figure>'
+    +'<figure><img src="'+t.image_url+'?t='+(t.done_at||Date.now())+'" alt="'+esc(t.style_name)+'风格手绘结果"><figcaption class="after">手绘</figcaption></figure>'
+    +'</div>'
+    +'<div class="rmeta"><span>⏱ 用时 '+fmtDur(cost)+'</span><span>📐 '+esc(t.size||'')+'</span>'+(t.overlay?'<span>📄 纸感增强层</span>':'')+'</div>'
+    +'<div class="racts"><a class="btn solid" href="'+t.image_url+'" download>⬇️ 下载 PNG</a>'
+    +'<button class="btn" onclick="generate()">🔁 同风格再抽一张</button>'
+    +'<button class="btn" onclick="scrollGallery()">🎨 换个画风</button></div>';
+}
+function scrollGallery(){$('grid').scrollIntoView({behavior:motionOK()?'smooth':'auto',block:'nearest'})}
+
+/* ── 历史 ── */
+function loadHistory(){
+  apiPost('/api/handdrawn/history',{}).then(function(d){
+    if(!d.ok||!d.items||!d.items.length){$('hgrid').innerHTML='<div class="empty" style="padding:20px">还没有作品</div>';return}
+    $('hgrid').innerHTML=d.items.slice(0,24).map(function(it){
+      return '<div class="htile"><img src="'+it.image_url+'" alt="'+esc(it.style_name)+'作品" loading="lazy" onclick="window.open(\''+it.image_url+'\')">'
+        +'<div class="hm"><span>'+esc(it.emoji||'')+' '+esc(it.style_name.slice(0,8))+'</span>'
+        +'<button class="hd" aria-label="删除这条作品" title="删除" onclick="delTask(\''+it.id+'\')">✕</button></div></div>';
+    }).join('');
+  }).catch(function(){});
+}
+function delTask(tid){
+  if(!confirm('删除这张作品？'))return;
+  apiPost('/api/handdrawn/delete',{id:tid}).then(function(d){if(d.ok)loadHistory();else alert('删除失败')});
+}
+
+window.addEventListener('beforeunload',stopPoll);
+loadStyles();loadHistory();
+</script>
+<!-- wb-auth-guard:start -->
+<script>
+/* 统一写接口口令守卫：POST 到 /api/ 的写操作自动带口令，缺口令时询问一次。
+   口令存 localStorage["footprint-token"]（与 travel-map 页面同一个键，全站通用）。*/
+(function () {
+  if (window.__wbAuthGuard) return; window.__wbAuthGuard = 1;
+  var LS = 'footprint-token', LEGACY = 'portalToken';
+  var READONLY = new RegExp('^/api/(?:load|keys|parse-xls|portal/list|routings/list|routings/get'
+    + '|reports/list|sentiment/data|lockup/data|collab/fetch|collab/structured'
+    + '|gzh/trending|gzh/search|gzh/author-rank|gzh/keywords/get'
+    + '|bazi/cities|bazi/lunar-days|bazi/focus-keywords|bazi/records|bazi/record'
+    + '|math/history|math/voices|math/anim-status|math/record|handdrawn/status|handdrawn/history|handdrawn/styles)(?:\\?|$)');
+  function effPath(u) {
+    u = String(u || '');
+    var k = u.indexOf('://');
+    if (k >= 0) { var j = u.indexOf('/', k + 3); u = j < 0 ? '' : u.slice(j); }
+    if (u.slice(0, 5) !== '/api/') return null;
+    return u;
+  }
+  function tokFor(u) { return effPath(u) ? getTok() : ''; }
+  function getTok() { try { return localStorage.getItem(LS) || localStorage.getItem(LEGACY) || ''; } catch (e) { return ''; } }
+  function setTok(v) { try { localStorage.setItem(LS, v); } catch (e) {} try { localStorage.removeItem(LEGACY); } catch (e) {} }
+  function clearTok() { try { localStorage.removeItem(LS); localStorage.removeItem(LEGACY); } catch (e) {} }
+  var asked = false, told = false;
+  function toast(m) {
+    try {
+      var d = document.createElement('div'); d.textContent = m;
+      d.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:2147483647;'
+        + 'background:#1f2937;color:#fff;padding:10px 16px;border-radius:8px;'
+        + 'font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;'
+        + 'box-shadow:0 8px 28px rgba(0,0,0,.4);max-width:82vw';
+      document.body.appendChild(d); setTimeout(function () { d.remove(); }, 4600);
+    } catch (e) { console.warn('[auth]', m); }
+  }
+  function isWrite(u) {
+    u = String(u || '');
+    var k = u.indexOf('://');
+    if (k >= 0) { var j = u.indexOf('/', k + 3); u = j < 0 ? '' : u.slice(j); }
+    if (u.slice(0, 5) !== '/api/') return false;   // 只管本站 /api/，别误伤其它服务
+    return !READONLY.test(u);
+  }
+  function ask() {
+    if (asked) return ''; asked = true;
+    try {
+      if (typeof window.prompt !== 'function') return '';
+      var v = window.prompt('此操作需要门户口令：', '');
+      if (v && v.trim()) { v = v.trim(); setTok(v); return v; }
+    } catch (e) {}
+    return '';
+  }
+  function deny() {
+    clearTok();
+    if (!told) { told = true; toast('未保存到服务器：口令缺失或错误。刷新本页后可重新输入口令。'); }
+  }
+  // ── XHR（含同步 XHR：routing.html / index.html 用的是同步请求）──
+  var _open = XMLHttpRequest.prototype.open, _send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u) {
+    this.__wbM = (m || 'GET').toUpperCase(); this.__wbU = u; return _open.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    var self = this, m = this.__wbM, u = this.__wbU;
+    var w = (m === 'POST' && isWrite(u));
+    var tok = getTok();
+    if (w && !tok) tok = ask();
+    if (w) { tok = tokFor(u); if (tok) { try { self.setRequestHeader('X-Footprint-Token', tok); } catch (e) {} } }
+    if (w) { try { self.addEventListener('load', function () { if (self.status === 401) deny(); }); } catch (e) {} }
+    return _send.apply(this, arguments);
+  };
+  // ── fetch（math-solver / stock-daily / travel 系）──
+  var _f = window.fetch;
+  if (typeof _f === 'function') {
+    window.fetch = function (input, init) {
+      init = init || {};
+      if (typeof input !== 'string') return _f.call(window, input, init);
+      var m = String(init.method || 'GET').toUpperCase();
+      var w = (m === 'POST' && isWrite(input));
+      var tok = getTok();
+      if (w && !tok) tok = ask();
+      if (w) { tok = tokFor(input); } else { tok = ''; }
+      if (tok) {
+        try { var h = new Headers(init.headers || {}); h.set('X-Footprint-Token', tok); init.headers = h; } catch (e) {}
+        try {
+          if (typeof init.body === 'string' && /^\s*\{/.test(init.body)) {
+            var o = JSON.parse(init.body);
+            if (o && typeof o === 'object' && o.token === undefined) { o.token = tok; init.body = JSON.stringify(o); }
+          }
+        } catch (e) {}
+      }
+      return _f.call(window, input, init).then(function (r) {
+        if (w && r && r.status === 401) deny();
+        return r;
+      });
+    };
+  }
+})();
+</script>
+<!-- wb-auth-guard:end -->
+</body>
+</html>
