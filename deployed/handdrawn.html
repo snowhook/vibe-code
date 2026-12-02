@@ -325,7 +325,10 @@ function loadProviders(){
     });
     if(!d.providers.some(function(p){return p.id===sel.value}))sel.value=d.providers[0].id;
     renderPvList();
-    $('provHint').textContent='点「⚙️ 模型配置」自助添加模型：填 key 和模型名即可，保存后立即可选';
+    refreshGenBtn();
+    $('provHint').textContent=PROVS.length>1
+      ?'已配置 '+PROVS.length+' 个出图模型——生成按钮上会显示用哪个画；点「⚙️ 模型配置」可继续增删'
+      :'点「⚙️ 模型配置」自助添加模型：填 key 和模型名即可，保存后立即可选';
   }).catch(function(){$('provHint').textContent='模型列表加载失败，将使用默认模型'});
 }
 var PROVS=[];
@@ -437,8 +440,7 @@ function selectStyle(id, quiet){
   $('selName').textContent=curStyle.emoji+' '+curStyle.name;
   $('selCue').textContent=(curStyle.cue||curStyle.blurb);
   $('selPreview').classList.add('on');
-  var btn=$('genBtn'); btn.disabled=!curDataUrl;
-  btn.innerHTML=curDataUrl?'🎨 用「'+esc(curStyle.name.slice(0,10))+'」绘制':'🎨 选一张画风，开始绘制';
+  refreshGenBtn();
   updateHint();
   if(!quiet&&motionOK())$('selPreview').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
@@ -446,6 +448,7 @@ function selectStyle(id, quiet){
 /* ── 上传 ── */
 function pickFile(){$('file').click()}
 $('file').addEventListener('change',function(e){if(e.target.files[0])loadFile(e.target.files[0])});
+$('providerSel').addEventListener('change',refreshGenBtn);
 var drop=$('drop');
 ['dragover','dragenter'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
 ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
@@ -460,7 +463,7 @@ function loadFile(f){
       $('preview').src=curDataUrl;$('preview').classList.remove('hidden');
       drop.querySelector('.big').classList.add('hidden');
       setPhotoInfo('✅ 照片已就绪 '+info);
-      if(curStyle){var b=$('genBtn');b.disabled=false;b.innerHTML='🎨 用「'+esc(curStyle.name.slice(0,10))+'」绘制'}
+      refreshGenBtn();
     });
   };
   rd.readAsDataURL(f);
@@ -492,6 +495,25 @@ function updateHint(){
   else if(!curStyle)h.textContent='→ 再从右侧挑一种画风';
   else h.textContent='';
 }
+function curProvLabel(){
+  var p=PROVS.find(function(x){return x.id===$('providerSel').value});
+  return p?p.label:'';
+}
+function refreshGenBtn(){
+  var btn=$('genBtn');
+  if(!curDataUrl||!curStyle){btn.disabled=true;btn.innerHTML='🎨 选一张画风，开始绘制';return}
+  btn.disabled=false;
+  var pv=curProvLabel();
+  btn.innerHTML='🎨 用「'+esc(curStyle.name.slice(0,10))+'」绘制'+(PROVS.length>1&&pv?' <small>· 由 '+esc(pv)+' 生成</small>':'');
+}
+function downloadImg(url,name){
+  fetch(url).then(function(r){return r.blob()}).then(function(b){
+    var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
+  }).catch(function(){window.open(url)});
+}
+function safeName(nm,id){return (nm||'手绘').replace(/[\\/:*?"<>|\s()（）]/g,'')+'_'+id+'.png'}
 function apiPost(path,body){
   return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json()});
 }
@@ -542,10 +564,7 @@ function startPoll(tid){
   },3000);
 }
 function stopPoll(){if(pollTimer){clearInterval(pollTimer);pollTimer=null}}
-function resetBtn(){
-  var btn=$('genBtn');btn.disabled=!curDataUrl||!curStyle;
-  btn.innerHTML='🎨 再画一张';
-}
+function resetBtn(){refreshGenBtn()}
 function showResult(t){
   var cost=Math.floor((t.done_at||Date.now()/1000)-t.created_at);
   $('resTitle').textContent=(t.emoji||'🎨')+' 完成 · '+t.style_name;
@@ -554,7 +573,7 @@ function showResult(t){
     +'<figure><img src="'+t.image_url+'?t='+(t.done_at||Date.now())+'" alt="'+esc(t.style_name)+'风格手绘结果"><figcaption class="after">手绘</figcaption></figure>'
     +'</div>'
     +'<div class="rmeta"><span>⏱ 用时 '+fmtDur(cost)+'</span><span>📐 '+esc(t.size||'')+'</span><span>🤖 '+esc(t.provider_label||'Token Plan')+'</span>'+(t.overlay?'<span>📄 纸感增强层</span>':'')+'</div>'
-    +'<div class="racts"><a class="btn solid" href="'+t.image_url+'" download>⬇️ 下载 PNG</a>'
+    +'<div class="racts"><button class="btn solid" onclick="downloadImg(\''+t.image_url+'\',\''+safeName(t.style_name,t.id)+'\')">⬇️ 下载 PNG</button>'
     +'<button class="btn" onclick="generate()">🔁 同风格再抽一张</button>'
     +'<button class="btn" onclick="scrollGallery()">🎨 换个画风</button></div>';
 }
@@ -567,7 +586,8 @@ function loadHistory(){
     $('hgrid').innerHTML=d.items.slice(0,24).map(function(it){
       return '<div class="htile"><img src="'+it.image_url+'" alt="'+esc(it.style_name)+'作品" loading="lazy" onclick="window.open(\''+it.image_url+'\')">'
         +'<div class="hm"><span>'+esc(it.emoji||'')+' '+esc(it.style_name.slice(0,8))+'</span>'
-        +'<button class="hd" aria-label="删除这条作品" title="删除" onclick="delTask(\''+it.id+'\')">✕</button></div></div>';
+        +'<span style="display:flex;gap:2px"><button class="hd" aria-label="下载这条作品" title="下载" onclick="downloadImg(\''+it.image_url+'\',\''+safeName(it.style_name,it.id)+'\')">⬇</button>'
+        +'<button class="hd" aria-label="删除这条作品" title="删除" onclick="delTask(\''+it.id+'\')">✕</button></span></div></div>';
     }).join('');
   }).catch(function(){});
 }

@@ -307,7 +307,8 @@ def _gen_call(pv, prompt, images, size, ratio='photo'):
     if pv['shape'] == 'doubao':
         body = json.dumps({
             'model': pv['model'], 'prompt': prompt, 'image': images,
-            'size': '2K', 'watermark': False, 'sequential_image_generation': 'disabled',
+            'size': '2K', 'watermark': False,
+            # seedream-5-5 不支持 sequential_image_generation（实测 400），整体不传
         }, ensure_ascii=False).encode('utf-8')
         req = urllib.request.Request(pv['base'] + '/images/generations', data=body, method='POST', headers={
             'Content-Type': 'application/json',
