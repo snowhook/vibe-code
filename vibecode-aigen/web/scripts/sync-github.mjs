@@ -89,7 +89,23 @@ if git diff --cached --quiet; then
   exit 0
 fi
 git -c user.name=snowhook -c user.email=snowhook@users.noreply.github.com commit -q -m "$MSG"
-git push origin main 2>&1 | tail -2
+export GIT_TERMINAL_PROMPT=0
+if ! git push origin main >/tmp/aigen-push.log 2>&1; then
+  echo "首次 push 未成功（可能别的 agent 也在推），rebase 后重试："
+  tail -3 /tmp/aigen-push.log
+  git fetch origin main >/dev/null 2>&1 || true
+  if ! git rebase origin/main >/dev/null 2>&1; then
+    git rebase --abort >/dev/null 2>&1 || true
+    echo "RESULT=REBASECONFLICT"
+    exit 3
+  fi
+  if ! git push origin main >/tmp/aigen-push.log 2>&1; then
+    echo "RESULT=PUSHFAIL"
+    tail -3 /tmp/aigen-push.log
+    exit 4
+  fi
+fi
+tail -2 /tmp/aigen-push.log
 echo "RESULT=PUSHED"
 echo "HEAD=$BEFORE..$(git rev-parse --short HEAD)"
 `,
