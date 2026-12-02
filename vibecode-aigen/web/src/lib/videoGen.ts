@@ -179,12 +179,28 @@ async function poll(
   throw new Error('等待超时（15 分钟还没出片），到厂商控制台看任务状态')
 }
 
+/** 各家支持的秒数档位（null = 任意整数）；不支持的档位就取最接近的那一档，交给模型自己的内置规则 */
+const DURATION_STEPS: Record<VideoProviderId, number[] | null> = {
+  gemini: [4, 6, 8],
+  kling: [5, 10],
+  qwen: [5, 10],
+  doubao: null,
+  minimax: [6, 10],
+}
+
+export function snapDuration(provider: VideoProviderId, seconds: number): number {
+  const steps = DURATION_STEPS[provider]
+  if (!steps || !steps.length) return seconds
+  return steps.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), steps[0])
+}
+
 /** 生成一段视频，返回成片 URL（厂商临时地址，建议立刻下载） */
 export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
   const { config, provider, signal, onProgress } = p
   const { meta, base, key, model } = providerCfg(config, provider)
   const prompt = (p.prompt || '').trim() || '镜头缓缓推进，人物轻微呼吸与转头，画面稳定，光线自然'
-  const duration = p.duration || 5
+  /** 界面给 5/10/15 三档，原值发给模型；某家只认固定档位时取最接近的那一档 */
+  const duration = snapDuration(provider, p.duration || 5)
   const ratio = p.ratio || '16:9'
   const image = p.image || ''
   if (!image && !meta.image2video) throw new Error(`${meta.name} 需要首帧图`)
@@ -202,7 +218,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
       `${gBase}/models/${encodeURIComponent(model)}:predictLongRunning`,
       {
         instances: [{ prompt, ...(imagePart ? { image: imagePart } : {}) }],
-        parameters: { aspectRatio: ratio, resolution: '720p', personGeneration: 'allow_adult' },
+        parameters: { aspectRatio: ratio, resolution: '720p', durationSeconds: duration, personGeneration: 'allow_adult' },
       },
       { 'x-goog-api-key': key },
       config,
@@ -300,7 +316,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
     {
       model,
       prompt,
-      duration: duration > 6 ? 10 : 6,
+      duration,
       resolution: '1080P',
       ...(image ? { first_frame_image: image } : {}),
     },

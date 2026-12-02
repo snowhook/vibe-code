@@ -968,12 +968,13 @@ function CanvasStudio() {
               />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                 <span>时长</span>
-                {[5, 10].map((d) => (
+                {[5, 10, 15].map((d) => (
                   <button key={d} type="button" onClick={() => setVidDuration(d)}
                     className={`rounded-[1px] border px-2 py-0.5 ${vidDuration === d ? 'border-foreground bg-foreground text-background' : 'border-border/60'}`}>
                     {d} 秒
                   </button>
                 ))}
+                <span className="text-muted-foreground/70">按原值发给模型；某家只认固定档位时自动取最接近的那一档（如 Veo 4/6/8、可灵 5/10）</span>
                 <span className="ml-2">比例</span>
                 {(['16:9', '9:16', '1:1'] as const).map((r) => (
                   <button key={r} type="button" onClick={() => setVidRatio(r)}
