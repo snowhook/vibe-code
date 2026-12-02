@@ -26,7 +26,7 @@ import time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 AIGEN_DB = os.environ.get('AIGEN_DB_PATH', os.path.join(ROOT, 'aigen.db'))
 ROUTING_DB = '/home/admin/.openclaw/workspace/routing.db'  # 共享 KV（一次性 import/reconcile 用，勿改）
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _lock = threading.RLock()
 
@@ -88,6 +88,9 @@ def init():
                     provider    TEXT,
                     model       TEXT,
                     studio      TEXT,
+                    project     TEXT,
+                    kind        TEXT,
+                    tag         TEXT,
                     values_json TEXT,
                     focus_json  TEXT,
                     favorite    INTEGER,
@@ -126,6 +129,7 @@ def init():
                     ts             INTEGER,
                     name           TEXT,
                     descr          TEXT,
+                    profile_json   TEXT,
                     identity       TEXT,
                     identity_thumb TEXT,
                     cover          TEXT,
@@ -158,6 +162,23 @@ def init():
                     updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
                 CREATE INDEX IF NOT EXISTS idx_asset_char ON asset_images(character_id);
+                CREATE TABLE IF NOT EXISTS scene_items (
+                    id         TEXT PRIMARY KEY,
+                    ts         INTEGER,
+                    image      TEXT,
+                    thumb      TEXT,
+                    prompt     TEXT,
+                    provider   TEXT,
+                    model      TEXT,
+                    project    TEXT,
+                    project_id TEXT,
+                    prop       TEXT,
+                    kind       TEXT,
+                    ver        INTEGER NOT NULL DEFAULT 1,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_scene_project ON scene_items(project);
+                CREATE INDEX IF NOT EXISTS idx_scene_ts ON scene_items(ts);
                 CREATE TABLE IF NOT EXISTS docs (
                     key        TEXT PRIMARY KEY,
                     value_json TEXT NOT NULL,
@@ -183,8 +204,15 @@ def init():
             vcols = [r[1] for r in conn.execute('PRAGMA table_info(vault)')]
             if 'focus_json' not in vcols:
                 conn.execute('ALTER TABLE vault ADD COLUMN focus_json TEXT')
+            for col in ('project', 'kind', 'tag'):
+                if col not in vcols:
+                    conn.execute(f'ALTER TABLE vault ADD COLUMN {col} TEXT')
+            if 'project' not in vcols:
+                conn.execute('CREATE INDEX IF NOT EXISTS idx_vault_project ON vault(project)')
             # 幂等迁移：characters 增加 project_id；无项目的旧角色归入「默认项目」
             ccols = [r[1] for r in conn.execute('PRAGMA table_info(characters)')]
+            if 'profile_json' not in ccols:
+                conn.execute('ALTER TABLE characters ADD COLUMN profile_json TEXT')
             if 'project_id' not in ccols:
                 conn.execute('ALTER TABLE characters ADD COLUMN project_id TEXT')
             if conn.execute('SELECT COUNT(*) FROM projects').fetchone()[0] == 0:
@@ -335,7 +363,7 @@ def _list_table(table, limit, offset, order='ts DESC', where=None, where_params=
         items = []
         for r in rows:
             d = _row_to_dict(r)
-            for jk in ('values_json', 'refs_json', 'tags_json', 'samples_json', 'focus_json'):
+            for jk in ('values_json', 'refs_json', 'tags_json', 'samples_json', 'focus_json', 'profile_json'):
                 if jk in d:
                     base = jk[:-5]
                     d[base] = _jload(d.pop(jk), None)
@@ -348,20 +376,22 @@ def _list_table(table, limit, offset, order='ts DESC', where=None, where_params=
 def _upsert_row_conn(conn, table, pk, obj, expected_ver=None):
     """SQL helper using a caller-owned connection (no lock/commit). For batch import."""
     cols = {
-        'vault': ['ts', 'image', 'thumb', 'prompt', 'provider', 'model', 'studio', 'favorite', 'arch'],
+        'vault': ['ts', 'image', 'thumb', 'prompt', 'provider', 'model', 'studio', 'favorite', 'arch', 'project', 'kind', 'tag'],
         'records': ['ts', 'name', 'mode', 'prompt', 'last_image'],
         'prompts': ['type', 'title', 'text', 'favorite', 'ts', 'cat', 'sub'],
         'characters': ['ts', 'name', 'descr', 'identity', 'identity_thumb', 'cover', 'cover_thumb', 'project_id'],
         'asset_images': ['character_id', 'category', 'label', 'url', 'thumb', 'prompt', 'provider', 'model', 'ts'],
         'projects': ['ts', 'name', 'descr', 'cover', 'cover_thumb'],
+        'scene_items': ['ts', 'image', 'thumb', 'prompt', 'provider', 'model', 'project', 'project_id', 'prop', 'kind'],
     }[table]
     jcols = {
         'vault': {'values': 'values_json', 'focus': 'focus_json'},
         'records': {'values': 'values_json', 'refs': 'refs_json'},
         'prompts': {'tags': 'tags_json', 'samples': 'samples_json'},
-        'characters': {},
+        'characters': {'profile': 'profile_json'},
         'asset_images': {},
         'projects': {},
+        'scene_items': {},
     }[table]
     row = conn.execute(f'SELECT ver FROM {table} WHERE {pk}=?', (obj.get(pk),)).fetchone()
     vals = {c: obj.get(c) for c in cols}
@@ -542,7 +572,7 @@ def meta_get():
     try:
         m = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM meta').fetchall()}
         counts = {}
-        for t in ('entries', 'vault', 'records', 'prompts', 'docs'):
+        for t in ('entries', 'vault', 'records', 'prompts', 'docs', 'scene_items'):
             counts[t] = conn.execute(f'SELECT COUNT(*) c FROM {t}').fetchone()['c']
         ek = {r['kind']: r['c'] for r in
               conn.execute('SELECT kind,COUNT(*) c FROM entries GROUP BY kind').fetchall()}
@@ -847,7 +877,7 @@ def dispatch(method, subpath, query, body):
                 if method == 'DELETE':
                     return entry_delete(key)
         # vault / records / prompts / characters / asset_images / projects
-        if parts and parts[0] in ('vault', 'records', 'prompts', 'characters', 'asset_images', 'projects'):
+        if parts and parts[0] in ('vault', 'records', 'prompts', 'characters', 'asset_images', 'projects', 'scene_items'):
             table = parts[0]
             pk = 'id'
             if len(parts) == 1:

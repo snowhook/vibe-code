@@ -1,0 +1,1 @@
+import{n as e}from"./index-CHFM3OES.js";import{r as t}from"./react-vendor-CvdC6zOt.js";var n=t(),r=()=>(0,n.jsx)(e,{fixedMode:`free`});export{r as component};
