@@ -4,6 +4,9 @@
  * 为什么需要它：视频模型的 image2video 只吃「一张照片」。把拼贴板直接当首帧，模型会把
  * 拼贴当成一张真实画面去重新想象 → 版式、人物、文字全乱。正确做法是把板当**参考**：
  * 先让能看多图的模型把板读成一句话场景描述，再拿这句描述 + 一张干净的首帧去生成。
+ *
+ * 注意：读板**必须用视觉对话模型**（qwen-vl / gpt-4o / gemini-flash 这类），
+ * 生图模型（qwen-image、seedream、kling、wanx…）根本不能「看图说话」，必须排除。
  */
 import { smartFetch } from '@/services/aiGenerator'
 import type { ApiConfig } from '@/types/gallery'
@@ -18,6 +21,7 @@ const SYSTEM = `你是影视分镜与场景设计师。用户给你一张「参�
 4. 描述里要包含：场景与时间/光线、主体（年龄气质、发型、服装材质与颜色）、动作与情绪、与前后的互动关系、镜头运动（推/拉/摇/跟随）、整体氛围。
 5. 不要出现「素材1」「画板」「拼贴」「参考图」「如图」这类词，也不要提到这是图片。`
 
+/** 各家能看图的对话模型（顺序即优先级：越靠前越便宜好用） */
 const VISION_MODELS: Record<string, string[]> = {
   qwen: ['qwen-vl-max-latest', 'qwen-vl-max', 'qwen-vl-plus'],
   openai: ['gpt-4o', 'gpt-4o-mini'],
@@ -58,37 +62,171 @@ JSON 形状：
 
 const cleanKey = (s?: string) => (s || '').replace(/[\s"'`]/g, '').trim()
 
-function visionEndpoint(config: ApiConfig) {
-  const active = (config.textModel?.active || 'qwen') as string
-  const entry = (config.textModel as unknown as Record<string, { baseUrl?: string; apiKey?: string; model?: string }> | undefined)?.[active]
-  const metaBase =
-    active === 'qwen'
-      ? 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-      : active === 'gemini'
-        ? 'https://generativelanguage.googleapis.com/v1beta/openai'
-        : active === 'openai'
-          ? 'https://api.openai.com/v1'
-          : 'https://api.deepseek.com/v1'
-  const baseUrl =
-    (entry?.baseUrl || '').trim() ||
-    (active === 'qwen' ? (config.providers?.qwen?.baseUrl || '').trim() : '') ||
-    metaBase
-  const apiKey =
-    cleanKey(entry?.apiKey) ||
-    (active === 'qwen' ? cleanKey(config.providers?.qwen?.apiKey) : '')
-  const base = baseUrl.replace(/\/+$/, '')
-  const endpoint = /\/chat\/completions$/i.test(base)
-    ? base
-    : /\/(v1|openai)$/i.test(base)
-      ? `${base}/chat/completions`
-      : `${base}/v1/chat/completions`
-  const models = Array.from(
-    new Set([(entry?.model || '').trim(), ...(VISION_MODELS[active] || VISION_MODELS.qwen)].filter(Boolean)),
-  )
-  return { active, endpoint, apiKey, models }
+/** 明显不是「能看图的对话模型」的型号（生图 / 视频 / 向量 / 语音），读板时绝不能用 */
+const NOT_VISION =
+  /(image|wanx|wan-|seedream|seedance|kolors|kling|flux|dall|midjourney|sdxl|stable-diffusion|veo|sora|hailuo|minimax-image|embedding|rerank|tts|audio|asr)/i
+
+/** 型号看起来像不像「能读图」的对话模型（用户手填的型号要过这一关） */
+export function isVisionModelId(id: string): boolean {
+  const s = (id || '').trim()
+  if (!s) return false
+  return !NOT_VISION.test(s)
 }
 
-/** 读板（结构化）：返回可执行的步骤计划 */
+interface VisionTarget {
+  provider: string
+  endpoint: string
+  apiKey: string
+  models: string[]
+}
+
+function toChatEndpoint(baseUrl: string): string {
+  const base = (baseUrl || '').trim().replace(/\/+$/, '')
+  if (!base) return ''
+  if (/\/chat\/completions$/i.test(base)) return base
+  if (/\/(v1|openai|compatible-mode\/v1)$/i.test(base)) return `${base}/chat/completions`
+  return `${base}/v1/chat/completions`
+}
+
+/**
+ * 读板候选（只含配了 Key 的厂商）：
+ * ① 用户「文本模型」里选中的那家（若它填了自己偏好的模型且像视觉模型，排第一）；
+ * ② 其它已配 Key 的厂商（qwen / gemini / openai）。
+ */
+export function visionTargets(config: ApiConfig): VisionTarget[] {
+  const out: VisionTarget[] = []
+  const seen = new Set<string>()
+  const push = (provider: string, baseUrl: string, apiKey: string, preferred?: string) => {
+    const key = cleanKey(apiKey)
+    if (!key) return
+    const endpoint = toChatEndpoint(baseUrl)
+    if (!endpoint || seen.has(endpoint)) return
+    seen.add(endpoint)
+    const models = Array.from(
+      new Set(
+        [
+          isVisionModelId(preferred || '') ? String(preferred).trim() : '',
+          ...(VISION_MODELS[provider] || []),
+        ].filter(Boolean),
+      ),
+    )
+    if (!models.length) return
+    out.push({ provider, endpoint, apiKey: key, models })
+  }
+
+  const tm = config.textModel as unknown as
+    | Record<string, { baseUrl?: string; apiKey?: string; model?: string }>
+    | undefined
+  const active = (config.textModel?.active || 'qwen') as string
+  const entry = tm?.[active] || tm?.qwen
+  push(
+    active,
+    (entry?.baseUrl || '').trim() ||
+      (active === 'qwen' ? (config.providers?.qwen?.baseUrl || '').trim() : ''),
+    cleanKey(entry?.apiKey) ||
+      (active === 'qwen' ? cleanKey(config.providers?.qwen?.apiKey) : ''),
+    (entry?.model || '').trim(),
+  )
+
+  const q = config.providers?.qwen
+  if (q) push('qwen', q.baseUrl || 'https://dashscope.aliyuncs.com/compatible-mode/v1', q.apiKey)
+  const g = config.providers?.gemini
+  if (g) push('gemini', g.baseUrl || 'https://generativelanguage.googleapis.com/v1beta/openai', g.apiKey)
+  const o = config.providers?.gpt
+  if (o) push('openai', o.baseUrl || 'https://api.openai.com/v1', o.apiKey)
+  return out
+}
+
+/** 正在用哪些模型读板（给界面显示，避免用户不知道是谁在读） */
+export function visionPlanLabel(config: ApiConfig): string {
+  const t = visionTargets(config)
+  if (!t.length) return '未配置视觉模型'
+  const first = t[0]
+  return `${first.provider} / ${first.models[0]}${t.length > 1 ? `（另有 ${t.length - 1} 家兜底）` : ''}`
+}
+
+/**
+ * 统一的多模态调用：逐家厂商、逐个视觉模型尝试，全部失败才报错，
+ * 错误里带上每一次尝试的状态，方便判断是"没权限"还是"型号不对"。
+ */
+async function askVision(opts: {
+  system: string
+  userText: string
+  image: string
+  config: ApiConfig
+  signal?: AbortSignal
+  temperature?: number
+  maxTokens?: number
+}): Promise<{ text: string; model: string; provider: string }> {
+  const { system, userText, image, config, signal, temperature = 0.3, maxTokens = 1000 } = opts
+  const targets = visionTargets(config)
+  if (!targets.length) {
+    throw new Error(
+      '读板需要视觉模型：请到「系统环境设置」填「阿里云百炼 Qwen」（用 qwen-vl）或 Gemini / OpenAI 的 Key',
+    )
+  }
+  const attempts: string[] = []
+  for (const t of targets) {
+    for (const model of t.models) {
+      if (signal?.aborted) throw new Error('已取消')
+      try {
+        const res = await smartFetch(
+          t.endpoint,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t.apiKey}` },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: 'system', content: system },
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: userText },
+                    { type: 'image_url', image_url: { url: image } },
+                  ],
+                },
+              ],
+              temperature,
+              max_tokens: maxTokens,
+            }),
+            signal,
+          },
+          // 读板一律走服务端代理：dashscope / gemini / openai 都在白名单里，
+          // 直连会被浏览器 CORS 拦成 "Failed to fetch"，与模型无关却看不出原因。
+          true,
+        )
+        if (!res.ok) {
+          // 401/403 说明这家 Key 没有多模态权限 → 只跳过这家，继续试别家
+          attempts.push(`${t.provider}/${model}: HTTP ${res.status}`)
+          if (res.status === 401 || res.status === 403) break
+          continue
+        }
+        const json: any = await res.json().catch(() => null)
+        const raw = json?.choices?.[0]?.message?.content
+        const text =
+          typeof raw === 'string'
+            ? raw
+            : Array.isArray(raw)
+              ? raw.map((c: any) => (typeof c === 'string' ? c : c?.text || '')).join(' ')
+              : ''
+        const clean = text.replace(/\s*\n+\s*/g, ' ').trim()
+        if (!clean) {
+          attempts.push(`${t.provider}/${model}: 返回空内容`)
+          continue
+        }
+        return { text: clean.replace(/^["“]|["”]$/g, ''), model, provider: t.provider }
+      } catch (e) {
+        const msg = String((e as Error)?.message || e)
+        if (signal?.aborted) throw new Error('已取消')
+        attempts.push(`${t.provider}/${model}: ${msg}`)
+      }
+    }
+  }
+  throw new Error(`读板失败，已尝试：${attempts.join('；') || '无可用模型'}`)
+}
+
+/** 读板（结构化）：把画布读成可执行的步骤计划 */
 export async function planBoardFromCanvas(opts: {
   image: string
   brief: string
@@ -96,66 +234,18 @@ export async function planBoardFromCanvas(opts: {
   signal?: AbortSignal
 }): Promise<{ plan: BoardPlan; model: string; raw: string }> {
   const { image, brief, config, signal } = opts
-  const { active, endpoint, apiKey, models } = visionEndpoint(config)
-  if (!apiKey) {
-    throw new Error(
-      active === 'qwen'
-        ? '读板要用多模态模型：先去「系统环境设置」填「阿里云百炼 Qwen」或「文本模型 → 千问」的 Key'
-        : `读板要用多模态模型：先去「系统环境设置 → 文本模型 → ${active}」填 Key`,
-    )
-  }
-  let lastErr = ''
-  for (const model of models) {
-    try {
-      const res = await smartFetch(
-        endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: PLAN_SYSTEM },
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: `画布清单：\n${brief}\n\n请输出 JSON 计划。` },
-                  { type: 'image_url', image_url: { url: image } },
-                ],
-              },
-            ],
-            temperature: 0.2,
-            max_tokens: 1200,
-          }),
-          signal,
-        },
-        config.useProxy,
-      )
-      if (!res.ok) {
-        lastErr = `HTTP ${res.status}`
-        if (res.status === 401 || res.status === 403) throw new Error('读板鉴权失败：这个 Key 没有多模态（视觉）模型的权限')
-        continue
-      }
-      const json: any = await res.json().catch(() => null)
-      const raw = String(json?.choices?.[0]?.message?.content || '').trim()
-      if (!raw) {
-        lastErr = '模型返回空内容'
-        continue
-      }
-      const plan = parsePlan(raw)
-      if (!plan) {
-        lastErr = '模型没有按 JSON 输出计划'
-        continue
-      }
-      return { plan, model, raw }
-    } catch (e) {
-      const msg = String((e as Error)?.message || e)
-      if (msg.includes('鉴权')) throw e
-      lastErr = msg
-      if (signal?.aborted) throw new Error('已取消')
-    }
-  }
-  throw new Error(`读画布失败：${lastErr || '模型都没有返回可用计划'}（可在「系统环境设置 → 文本模型」换一个支持图片的模型）`)
+  const { text, model } = await askVision({
+    system: PLAN_SYSTEM,
+    userText: `画布清单：\n${brief}\n\n请输出 JSON 计划。`,
+    image,
+    config,
+    signal,
+    temperature: 0.2,
+    maxTokens: 1200,
+  })
+  const plan = parsePlan(text)
+  if (!plan) throw new Error(`模型（${model}）没有按 JSON 输出计划，请再点一次或换个模型`)
+  return { plan, model, raw: text }
 }
 
 /** 从模型输出里抠出 JSON 计划并做基本校验 */
@@ -192,7 +282,7 @@ export function parsePlan(raw: string): BoardPlan | null {
   return { summary: String(obj?.summary || '').trim(), steps }
 }
 
-/** 读板：返回一段可直接交给视频模型的场景描述 */
+/** 读板（散文）：返回一段可直接交给视频模型的场景描述 */
 export async function readBoardToPrompt(opts: {
   image: string
   brief: string
@@ -200,87 +290,14 @@ export async function readBoardToPrompt(opts: {
   signal?: AbortSignal
 }): Promise<{ text: string; model: string }> {
   const { image, brief, config, signal } = opts
-  const active = (config.textModel?.active || 'qwen') as string
-  const entry = (config.textModel as unknown as Record<string, { baseUrl?: string; apiKey?: string; model?: string }> | undefined)?.[active]
-  const metaBase =
-    active === 'qwen'
-      ? 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-      : active === 'gemini'
-        ? 'https://generativelanguage.googleapis.com/v1beta/openai'
-        : active === 'openai'
-          ? 'https://api.openai.com/v1'
-          : 'https://api.deepseek.com/v1'
-  const baseUrl =
-    (entry?.baseUrl || '').trim() ||
-    (active === 'qwen' ? (config.providers?.qwen?.baseUrl || '').trim() : '') ||
-    metaBase
-  const apiKey =
-    cleanKey(entry?.apiKey) ||
-    (active === 'qwen' ? cleanKey(config.providers?.qwen?.apiKey) : '')
-  if (!apiKey) {
-    throw new Error(
-      active === 'qwen'
-        ? '读板要用多模态模型：先去「系统环境设置」填「阿里云百炼 Qwen」或「文本模型 → 千问」的 Key'
-        : `读板要用多模态模型：先去「系统环境设置 → 文本模型 → ${active}」填 Key`,
-    )
-  }
-  const base = baseUrl.replace(/\/+$/, '')
-  const endpoint = /\/chat\/completions$/i.test(base)
-    ? base
-    : /\/(v1|openai)$/i.test(base)
-      ? `${base}/chat/completions`
-      : `${base}/v1/chat/completions`
-
-  const models = Array.from(
-    new Set([(entry?.model || '').trim(), ...(VISION_MODELS[active] || VISION_MODELS.qwen)].filter(Boolean)),
-  )
-
-  let lastErr = ''
-  for (const model of models) {
-    try {
-      const res = await smartFetch(
-        endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: SYSTEM },
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: `参考板清单：\n${brief}\n\n请按上面的规则，把它读成一个真实场景的单镜头描述。` },
-                  { type: 'image_url', image_url: { url: image } },
-                ],
-              },
-            ],
-            temperature: 0.7,
-            max_tokens: 900,
-          }),
-          signal,
-        },
-        config.useProxy,
-      )
-      if (!res.ok) {
-        lastErr = `HTTP ${res.status}`
-        if (res.status === 401 || res.status === 403) throw new Error('读板鉴权失败：这个 Key 没有多模态（视觉）模型的权限')
-        if (res.status === 400 || res.status === 404 || res.status === 429) continue
-        continue
-      }
-      const json: any = await res.json().catch(() => null)
-      const text = String(json?.choices?.[0]?.message?.content || '').replace(/\s*\n+\s*/g, ' ').trim()
-      if (!text) {
-        lastErr = '模型返回空内容'
-        continue
-      }
-      return { text: text.replace(/^["“]|["”]$/g, ''), model }
-    } catch (e) {
-      const msg = String((e as Error)?.message || e)
-      if (msg.includes('鉴权')) throw e
-      lastErr = msg
-      if (signal?.aborted) throw new Error('已取消')
-    }
-  }
-  throw new Error(`读板失败：${lastErr || '模型都没有返回可用内容'}（可在「系统环境设置 → 文本模型」换一个支持图片的模型）`)
+  const out = await askVision({
+    system: SYSTEM,
+    userText: `参考板清单：\n${brief}\n\n请按上面的规则，把它读成一个真实场景的单镜头描述。`,
+    image,
+    config,
+    signal,
+    temperature: 0.7,
+    maxTokens: 900,
+  })
+  return { text: out.text, model: out.model }
 }

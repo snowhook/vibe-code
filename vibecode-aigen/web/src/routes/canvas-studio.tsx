@@ -14,7 +14,7 @@ import { referenceImageUrl } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
 import { VIDEO_META, VIDEO_PROVIDER_IDS, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
 import { compileCanvasScene, describeScene } from '@/lib/canvasScript'
-import { readBoardToPrompt, planBoardFromCanvas, type BoardPlan } from '@/lib/boardReader'
+import { readBoardToPrompt, planBoardFromCanvas, visionPlanLabel, type BoardPlan } from '@/lib/boardReader'
 import { runCanvasPlan, type PipelineStepResult } from '@/lib/canvasPipeline'
 
 export const Route = createFileRoute('/canvas-studio')({
@@ -1196,6 +1196,9 @@ function CanvasStudio() {
               </Button>
               {planModel && <span className="text-muted-foreground">读板模型 {planModel}</span>}
               {runText && <span className="text-muted-foreground">{runText}</span>}
+            </div>
+            <div className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+              读板用：{visionPlanLabel(apiConfig)}　只用视觉对话模型（qwen-vl / gpt-4o / gemini-flash），生图与视频型号已被排除；一家失败会自动换下一家。
             </div>
             {plan ? (
               <>
