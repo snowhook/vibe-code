@@ -230,6 +230,7 @@ function CanvasStudio() {
   const [pipelineVideo, setPipelineVideo] = useState('')
   /** 导出前的合成图预览（预览确认后再下载） */
   const [exportPreview, setExportPreview] = useState<{ url: string; w: number; h: number; name: string; bytes: number } | null>(null)
+  const [exportZoom, setExportZoom] = useState('')
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
@@ -1155,7 +1156,7 @@ function CanvasStudio() {
 
       {/* 导出预览：先看再存 */}
       <Dialog open={!!exportPreview} onOpenChange={(v) => { if (!v) closeExportPreview() }}>
-        <DialogContent className="max-h-[94dvh] max-w-5xl overflow-hidden">
+        <DialogContent className="max-h-[96dvh] w-[94vw] max-w-[94vw] overflow-hidden sm:max-w-[min(1680px,94vw)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><DownloadIcon className="size-4" />导出预览</DialogTitle>
             <DialogDescription>
@@ -1163,8 +1164,16 @@ function CanvasStudio() {
               ，包含画布上全部图片、文字与箭头；确认无误再下载。
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[68dvh] overflow-auto rounded-[2px] border border-border/60 bg-muted/20">
-            {exportPreview && <img src={exportPreview.url} alt="导出预览" className="mx-auto block max-w-full" />}
+          <div className="max-h-[74dvh] overflow-auto rounded-[2px] border border-border/60 bg-muted/20">
+            {exportPreview && (
+              <img
+                src={exportPreview.url}
+                alt="导出预览"
+                title="点击看原始尺寸"
+                className="mx-auto block w-full max-w-none cursor-zoom-in"
+                onClick={() => setExportZoom(exportPreview.url)}
+              />
+            )}
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button size="sm" variant="outline" onClick={closeExportPreview}>取消</Button>
@@ -1172,6 +1181,7 @@ function CanvasStudio() {
           </div>
         </DialogContent>
       </Dialog>
+      <ImageViewer open={!!exportZoom} onOpenChange={(v) => { if (!v) setExportZoom('') }} imageUrl={exportZoom} title="导出图（原始尺寸）" />
       <ImageViewer open={!!frameUrl} onOpenChange={(v) => { if (!v) setFrameUrl('') }} imageUrl={frameUrl} title="即将发给模型的首帧（整张画布）" />
 
       {/* 生成视频：当前画布当首帧 */}
