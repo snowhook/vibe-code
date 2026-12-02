@@ -228,6 +228,8 @@ function CanvasStudio() {
   const [runSteps, setRunSteps] = useState<PipelineStepResult[]>([])
   const [runText, setRunText] = useState('')
   const [pipelineVideo, setPipelineVideo] = useState('')
+  /** 导出前的合成图预览（预览确认后再下载） */
+  const [exportPreview, setExportPreview] = useState<{ url: string; w: number; h: number; name: string; bytes: number } | null>(null)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
@@ -626,7 +628,7 @@ function CanvasStudio() {
     return canvas
   }
 
-  /** 导出：按所有元素的包围盒合成一张 PNG（含文字与连接线） */
+  /** 导出：先合成 → 弹预览确认 → 再真正下载（用户要求「预览再导出」） */
   const exportPng = async () => {
     setExporting(true)
     try {
@@ -634,19 +636,37 @@ function CanvasStudio() {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'))
       if (!blob) throw new Error('导出失败')
       const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `综合画布-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}-${canvas.width}x${canvas.height}.png`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 8000)
-      toast.success(`已导出 ${canvas.width}×${canvas.height} 合成图`)
+      const name = `综合画布-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}-${canvas.width}x${canvas.height}.png`
+      setExportPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url)
+        return { url, w: canvas.width, h: canvas.height, name, bytes: blob.size }
+      })
     } catch (e) {
       toast.error(`导出失败：${String((e as Error)?.message || e)}`)
     } finally {
       setExporting(false)
     }
+  }
+
+  /** 预览确认后真正下载 */
+  const downloadPreview = () => {
+    const p = exportPreview
+    if (!p) return
+    const a = document.createElement('a')
+    a.href = p.url
+    a.download = p.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    toast.success(`已导出 ${p.w}×${p.h} 合成图`)
+    closeExportPreview()
+  }
+
+  const closeExportPreview = () => {
+    setExportPreview((prev) => {
+      if (prev) window.setTimeout(() => URL.revokeObjectURL(prev.url), 500)
+      return null
+    })
   }
 
   /** 参考模式用的首帧：画布上面积最大的那张图（含落在它框里的文字） */
@@ -1132,6 +1152,26 @@ function CanvasStudio() {
       )}
 
       <ImageViewer open={!!previewUrl} onOpenChange={(v) => { if (!v) setPreviewUrl('') }} imageUrl={previewUrl} title="素材大图" />
+
+      {/* 导出预览：先看再存 */}
+      <Dialog open={!!exportPreview} onOpenChange={(v) => { if (!v) closeExportPreview() }}>
+        <DialogContent className="max-h-[94dvh] max-w-5xl overflow-hidden">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><DownloadIcon className="size-4" />导出预览</DialogTitle>
+            <DialogDescription>
+              {exportPreview ? `${exportPreview.w} × ${exportPreview.h} · PNG · ${(exportPreview.bytes / 1024 / 1024).toFixed(2)} MB` : ''}
+              ，包含画布上全部图片、文字与箭头；确认无误再下载。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[68dvh] overflow-auto rounded-[2px] border border-border/60 bg-muted/20">
+            {exportPreview && <img src={exportPreview.url} alt="导出预览" className="mx-auto block max-w-full" />}
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={closeExportPreview}>取消</Button>
+            <Button size="sm" onClick={downloadPreview}><DownloadIcon className="size-3.5" />下载 PNG</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <ImageViewer open={!!frameUrl} onOpenChange={(v) => { if (!v) setFrameUrl('') }} imageUrl={frameUrl} title="即将发给模型的首帧（整张画布）" />
 
       {/* 生成视频：当前画布当首帧 */}
