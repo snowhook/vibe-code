@@ -14,7 +14,8 @@ import { referenceImageUrl } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
 import { VIDEO_META, VIDEO_PROVIDER_IDS, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
 import { compileCanvasScene, describeScene } from '@/lib/canvasScript'
-import { readBoardToPrompt } from '@/lib/boardReader'
+import { readBoardToPrompt, planBoardFromCanvas, type BoardPlan } from '@/lib/boardReader'
+import { runCanvasPlan, type PipelineStepResult } from '@/lib/canvasPipeline'
 
 export const Route = createFileRoute('/canvas-studio')({
   staticData: { title: '综合画布合成台' },
@@ -219,6 +220,14 @@ function CanvasStudio() {
   /** 画板用途：ref = 只当参考（多模态读板 → 一句场景描述，首帧用主图）；frame = 直接当首帧 */
   const [boardUse, setBoardUse] = useState<'ref' | 'frame'>('ref')
   const [reading, setReading] = useState(false)
+  /** 画布编排计划（读板得到的步骤链：合成静帧 → 再生成视频） */
+  const [plan, setPlan] = useState<BoardPlan | null>(null)
+  const [planModel, setPlanModel] = useState('')
+  const [planBusy, setPlanBusy] = useState(false)
+  const [runBusy, setRunBusy] = useState(false)
+  const [runSteps, setRunSteps] = useState<PipelineStepResult[]>([])
+  const [runText, setRunText] = useState('')
+  const [pipelineVideo, setPipelineVideo] = useState('')
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
@@ -683,7 +692,98 @@ function CanvasStudio() {
     }
   }
 
-  /** 预览真正要发给模型的首帧（整张画布的合成图） */
+  /** 画布清单（给读板模型看）：图片节点编号 img1/img2…、文字指令、箭头、左右顺序 */
+  const buildPlanBrief = useCallback(() => {
+    const imgs = items.filter((i) => i.kind === 'image')
+    const urls: Record<string, string> = {}
+    const idToAlias: Record<string, string> = {}
+    imgs.forEach((it, i) => {
+      const a = `img${i + 1}`
+      urls[a] = it.url
+      idToAlias[it.id] = a
+    })
+    const lines: string[] = []
+    imgs.forEach((it, i) => {
+      lines.push(`img${i + 1} = 素材图${it.label ? `（${it.label}）` : ''}，画布上 ${Math.round(it.w)}×${Math.round(it.h)}`)
+    })
+    items
+      .filter((i) => i.kind === 'text')
+      .forEach((t) => {
+        const out = links.filter((l) => l.from === t.id).map((l) => idToAlias[l.to]).filter(Boolean)
+        const inn = links.filter((l) => l.to === t.id).map((l) => idToAlias[l.from]).filter(Boolean)
+        lines.push(`文字「${String(t.text || '').replace(/\n/g, ' ')}」 —— 指向 ${out.join('、') || '（无）'}；被 ${inn.join('、') || '（无）'} 指向`)
+      })
+    links
+      .filter((l) => l.label && idToAlias[l.from] && idToAlias[l.to])
+      .forEach((l) => lines.push(`箭头 ${idToAlias[l.from]} → ${idToAlias[l.to]}：${l.label}`))
+    if (imgs.length) {
+      lines.push(`从左到右顺序：${[...imgs].sort((a, b) => a.x - b.x).map((it) => idToAlias[it.id]).join(' → ')}`)
+    }
+    return { brief: lines.join('\n'), urls }
+  }, [items, links])
+
+  /** 读画布 → 得到可执行步骤链（合成静帧 → 生成视频），而不是一句场景描述 */
+  const makePlan = async () => {
+    if (!items.some((i) => i.kind === 'image')) { toast.info('画布上还没有图片素材'); return }
+    setPlanBusy(true)
+    try {
+      const c = await composeCanvas(1920)
+      const img = c.toDataURL('image/jpeg', 0.92)
+      const { brief } = buildPlanBrief()
+      const out = await planBoardFromCanvas({ image: img, brief, config: apiConfig })
+      setPlan(out.plan)
+      setPlanModel(out.model)
+      setRunSteps([])
+      setPipelineVideo('')
+      toast.success(`已出计划（${out.model}）：${out.plan.steps.length} 步`)
+    } catch (e) {
+      toast.error(String((e as Error)?.message || e), { duration: 9000 })
+    } finally {
+      setPlanBusy(false)
+    }
+  }
+
+  /** 执行计划：逐步合成 → 最后一步出视频 */
+  const runPlan = async () => {
+    if (!plan) return
+    const { urls } = buildPlanBrief()
+    setRunBusy(true)
+    setRunSteps([])
+    setPipelineVideo('')
+    setRunText('')
+    try {
+      const out = await runCanvasPlan({
+        plan,
+        nodeUrls: urls,
+        config: apiConfig,
+        onStep: (r) => setRunSteps((prev) => [...prev, r]),
+        onProgress: (t) => setRunText(t),
+      })
+      if (out.videoUrl) {
+        setPipelineVideo(out.videoUrl)
+        const first = out.steps.find((s) => s.kind === 'image')?.url || ''
+        addVideoRecord({
+          url: out.videoUrl,
+          thumb: first,
+          prompt: out.steps.map((s) => s.prompt).join(' → '),
+          provider: apiConfig.videoModel.active,
+          model: planModel,
+        })
+        setVidRecords(loadVideoRecords())
+        toast.success('已生成视频')
+      } else {
+        toast.success('已按画布合成完成')
+      }
+    } catch (e) {
+      toast.error(String((e as Error)?.message || e), { duration: 9000 })
+    } finally {
+      setRunBusy(false)
+      setRunText('')
+    }
+  }
+
+
+  /** 预览真正要发给模型的首帧（按 boardUse：参考模式=主图，首帧模式=整张画布） */
   const previewFrame = async () => {
     try {
       const c = await composeCanvas(1920, boardUse === 'ref' ? subjectFrame() : undefined)
@@ -1040,9 +1140,73 @@ function CanvasStudio() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><FilmIcon className="size-4" />按画布生成视频</DialogTitle>
             <DialogDescription>
-              把画布读成一段场景描述交给模型：首帧就是这整张画布（所有图、所有文字都在画面里），提示词再把位置、每块图的描述、箭头表示的关系一起读给它听，只生成一条短视频。点「按画布编译」随时重读，读出来的提示词可以再手改。厂商 Key 与生图共用同一份，具体视频模型在「系统环境设置 → 厂商卡 → 视频模型」里挑。
+              上方「画布编排」按箭头把画布当制作流程图跑：先合成静帧（人物穿衣 → 放进场景），再拿最后一帧生成视频。下方是单张参考模式：只把整张画布当参考、写一段场景描述、用主图当首帧。厂商 Key 与生图共用，视频模型在「系统环境设置 → 厂商卡 → 视频模型」里挑。
             </DialogDescription>
           </DialogHeader>
+
+          {/* 画布编排：把画布当制作流程图 → 先合成静帧，再生成视频 */}
+          <div className="rounded-[2px] border border-border/70 bg-muted/20 p-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-mono tracking-[0.04em] text-muted-foreground">画布编排</span>
+              <Button size="sm" variant="default" className="h-6 px-2 text-[11px]" disabled={planBusy || runBusy} onClick={() => void makePlan()}>
+                <EyeIcon className="size-3" />{planBusy ? '读画布…' : '按画布出计划'}
+              </Button>
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!plan || planBusy || runBusy} onClick={() => void runPlan()}>
+                <FilmIcon className="size-3" />{runBusy ? '执行中…' : '执行计划'}
+              </Button>
+              {planModel && <span className="text-muted-foreground">读板模型 {planModel}</span>}
+              {runText && <span className="text-muted-foreground">{runText}</span>}
+            </div>
+            {plan ? (
+              <>
+                {plan.summary && <p className="mt-1 text-[11px] text-muted-foreground">理解：{plan.summary}</p>}
+                <ol className="mt-1.5 space-y-1.5">
+                  {plan.steps.map((s, i) => (
+                    <li key={i} className="rounded-[2px] border border-border/50 bg-background/70 p-1.5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[11px]">
+                        <span className="rounded-[1px] bg-foreground px-1 text-background">{i + 1}</span>
+                        <span className="font-medium">{s.kind === 'video' ? '生成视频' : '合成静帧'}</span>
+                        <span className="text-muted-foreground">{s.refs.join(' + ') || '（无参考图）'}</span>
+                        {s.note && <span className="text-muted-foreground">· {s.note}</span>}
+                      </div>
+                      <textarea
+                        value={s.prompt}
+                        rows={2}
+                        onChange={(e) => {
+                          const next = { ...plan, steps: plan.steps.map((x, j) => (j === i ? { ...x, prompt: e.target.value } : x)) }
+                          setPlan(next)
+                        }}
+                        className="w-full resize-y rounded-[2px] border border-input bg-transparent px-1.5 py-1 text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                点「按画布出计划」：模型会读整张画布（图 + 文字 + 箭头），把它翻译成步骤链，例如「让人物穿上这套服装 → 把她放进这个场景 → 让场景动起来」。每步提示词都能手改。
+              </p>
+            )}
+            {runSteps.length > 0 && (
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
+                {runSteps.map((r) => (
+                  <div key={r.index} className="overflow-hidden rounded-[1px] border border-border/50">
+                    {r.kind === 'video' ? (
+                      <video src={r.url} controls className="aspect-video w-full bg-black object-contain" />
+                    ) : (
+                      <img src={r.url} alt={`step ${r.index + 1}`} className="aspect-square w-full bg-muted object-cover" />
+                    )}
+                    <div className="truncate p-1 text-[10px] text-muted-foreground">{r.index + 1}. {r.kind === 'video' ? '视频' : r.model || '静帧'}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {pipelineVideo && (
+              <div className="mt-2">
+                <a href={pipelineVideo} target="_blank" rel="noreferrer" className="text-[11px] underline">打开成片（厂商链接约 24 小时有效，请先下载）</a>
+              </div>
+            )}
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <div className="min-w-0">
