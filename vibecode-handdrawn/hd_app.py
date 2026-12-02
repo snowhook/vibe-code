@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 APP = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP)
 
+import hd_config
 import hd_gen
 
 TOKEN_FILE = '/home/admin/.openclaw/workspace/.secrets/footprint_token'
@@ -73,6 +74,18 @@ class Handler(BaseHTTPRequestHandler):
                     str(data.get('subject', '') or ''), bool(data.get('overlay')),
                     str(data.get('ratio', 'photo')),
                     str(data.get('provider') or 'tokenplan')))
+
+            elif path == '/api/handdrawn/providers/save':
+                data = json.loads(self._read_body())
+                if not self._token_ok(data):
+                    return
+                self._send(hd_config.upsert(data.get('provider') or {}, data.get('id')))
+
+            elif path == '/api/handdrawn/providers/delete':
+                data = json.loads(self._read_body())
+                if not self._token_ok(data):
+                    return
+                self._send(hd_config.remove(str(data.get('id', ''))))
 
             elif path == '/api/handdrawn/status':
                 data = json.loads(self._read_body())

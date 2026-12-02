@@ -144,6 +144,20 @@ textarea:focus,input:focus,select:focus{border-color:var(--accent)}
 .htile .hd{background:transparent;border:none;color:var(--faint);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:6px;line-height:1}
 footer{text-align:center;color:var(--faint);font-size:12px;margin-top:44px;line-height:1.8}
 .hidden{display:none!important}
+.mini-btn{margin-left:auto;font-size:11px;font-weight:600;color:var(--sub);background:transparent;border:1px solid var(--line2);border-radius:20px;padding:3px 12px;cursor:pointer;font-family:inherit;transition:color .15s,border-color .15s}
+.provcfg{display:none;margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.provcfg.open{display:block}
+.pv-item{display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid var(--line);font-size:13px}
+.pv-item:last-child{border-bottom:none}
+.pv-item .nm{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-item .mt{font-family:var(--mono);font-size:11px;color:var(--sub);white-space:nowrap}
+.pv-item .st{font-size:11px;padding:2px 8px;border-radius:20px;flex:none}
+.pv-item .st.on{background:rgba(143,216,200,.15);color:var(--teal)}
+.pv-item .st.off{background:var(--err-bg);color:var(--err-fg)}
+.pv-item button{background:transparent;border:none;color:var(--sub);cursor:pointer;font-size:14px;padding:4px 8px;border-radius:6px;line-height:1}
+.pv-form label.fl{margin-top:10px}
+.pv-form label.fl:first-child{margin-top:0}
+.pv-form input,.pv-form select{width:100%}
 @media(hover:hover){
   .drop:hover{border-color:var(--accent);color:var(--accent-text)}
   .scard:hover{transform:translateY(-4px);box-shadow:var(--shadow-hi);border-color:var(--line2)}
@@ -222,11 +236,39 @@ document.documentElement.setAttribute('data-theme',t||'dark')})();</script>
       <span>叠加实拍纸感增强层<small>让成品更像"用手机拍下的纸上真画"：纸纹、颜料结块、运笔方向都可见（附录 A 配方）</small></span>
     </label>
 
-    <label class="fl" for="providerSel">出图模型</label>
+    <label class="fl" for="providerSel" style="display:flex;align-items:center">出图模型
+      <button type="button" class="mini-btn" onclick="toggleProvCfg()" aria-expanded="false" aria-controls="provCfg">⚙️ 模型配置</button>
+    </label>
     <select id="providerSel">
       <option value="tokenplan">Token Plan（Qwen，默认）</option>
     </select>
     <div class="hintline" id="provHint" role="status">加载模型列表…</div>
+
+    <div class="provcfg" id="provCfg">
+      <div class="pv-list" id="pvList"></div>
+      <div class="pv-form" id="pvForm" style="display:none">
+        <label class="fl" for="pvLabel">名称（自便）</label>
+        <input type="text" id="pvLabel" maxlength="20" placeholder="例：我的豆包">
+        <label class="fl" for="pvShape">接口形态</label>
+        <select id="pvShape">
+          <option value="qwen">Qwen/Wan（dashscope multimodal）</option>
+          <option value="gemini">Gemini（generateContent）</option>
+          <option value="doubao">豆包 Seedream（ark images）</option>
+        </select>
+        <label class="fl" for="pvBase">Base URL</label>
+        <input type="text" id="pvBase" placeholder="https://…（形态对应的主机地址）">
+        <label class="fl" for="pvModel">模型名</label>
+        <input type="text" id="pvModel" placeholder="例：doubao-seedream-5-5-261028 / gemini-3.1-flash-image">
+        <label class="fl" for="pvKey">API Key</label>
+        <input type="password" id="pvKey" placeholder="保存后仅存服务器本地文件（0600），不回显不上传" autocomplete="off">
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button type="button" class="btn solid" id="pvSaveBtn" onclick="saveProvider()">保存</button>
+          <button type="button" class="btn" onclick="cancelPvForm()">取消</button>
+        </div>
+        <div class="hintline" id="pvMsg" role="status"></div>
+      </div>
+      <button type="button" class="btn" id="pvAddBtn" onclick="openPvForm()" style="margin-top:10px;width:100%">＋ 添加自定义模型</button>
+    </div>
 
     <button class="gen-btn" id="genBtn" onclick="generate()" disabled>🎨 选一张画风，开始绘制</button>
     <div class="hintline" id="genHint" role="status"></div>
@@ -266,25 +308,79 @@ document.documentElement.setAttribute('data-theme',t||'dark')})();</script>
 <script>
 var STYLES=[], curStyle=null, curDataUrl=null, curRatio='photo', pollTimer=null, elapsedTimer=null, elapsedT0=0, curModel='';
 
-/* ── 出图模型目录（复用 aigen 工具箱配置，仅读状态不含密钥） ── */
+/* ── 出图模型目录（内置 Token Plan + 用户自配，key 只存服务器） ── */
 function loadProviders(){
   fetch('/api/handdrawn/providers').then(function(r){return r.json()}).then(function(d){
     if(!d.ok||!d.providers)return;
-    var sel=$('providerSel'); sel.innerHTML='';
-    var dead=0;
-    d.providers.forEach(function(p,i){
+    PROVS=d.providers;
+    var sel=$('providerSel'); var prev=sel.value;
+    sel.innerHTML='';
+    d.providers.forEach(function(p){
       var o=document.createElement('option');
       o.value=p.id;
-      o.textContent=p.label+(p.model?' · '+p.model:'')+(p.hasKey?'':'（未配置密钥）');
-      if(!p.hasKey){o.disabled=true;dead++}
-      if(i===0)o.selected=true;
+      o.textContent=p.label+(p.model?' · '+p.model:'')+(p.hasKey?'':'（未配 key）');
+      if(!p.hasKey&&!p.builtin)o.disabled=true;
       sel.appendChild(o);
+      if(p.id===prev)o.selected=true;
     });
-    $('provHint').textContent=d.providers.length>1
-      ?'备选模型密钥复用 aigen 工具箱配置；调用报 401/超时说明该 key 已过期，去 aigen 更新后此处自动生效'
-      :'当前仅默认模型可用';
+    if(!d.providers.some(function(p){return p.id===sel.value}))sel.value=d.providers[0].id;
+    renderPvList();
+    $('provHint').textContent='点「⚙️ 模型配置」自助添加模型：填 key 和模型名即可，保存后立即可选';
   }).catch(function(){$('provHint').textContent='模型列表加载失败，将使用默认模型'});
 }
+var PROVS=[];
+function toggleProvCfg(){
+  var p=$('provCfg'); var on=p.classList.toggle('open');
+  document.querySelector('.mini-btn').setAttribute('aria-expanded',String(on));
+}
+var SHAPEN={qwen:'Qwen/Wan',gemini:'Gemini',doubao:'豆包'};
+function renderPvList(){
+  var box=$('pvList'); if(!box)return;
+  box.innerHTML=PROVS.map(function(p){
+    return '<div class="pv-item"><span class="nm" title="'+esc(p.model||'')+'">'+(p.builtin?'🔑 ':'')+esc(p.label)+'</span>'
+      +'<span class="mt">'+esc(SHAPEN[p.shape]||p.shape)+'</span>'
+      +'<span class="st '+(p.hasKey?'on':'off')+'">'+(p.hasKey?(p.keyMask?'key …'+esc((p.keyMask||'').slice(-4)):'有 key'):'缺 key')+'</span>'
+      +(p.builtin?'':'<button onclick="openPvForm(\''+p.id+'\')" aria-label="编辑 '+esc(p.label)+'" title="编辑">✎</button>'
+        +'<button onclick="delProvider(\''+p.id+'\')" aria-label="删除 '+esc(p.label)+'" title="删除">✕</button>')
+      +'</div>';
+  }).join('');
+}
+var editingId=null;
+function openPvForm(id){
+  editingId=id||null;
+  var f=$('pvForm'); f.style.display='block'; $('pvAddBtn').style.display='none';
+  var p=id?PROVS.find(function(x){return x.id===id}):null;
+  $('pvLabel').value=p?p.label:'';
+  $('pvShape').value=p?p.shape:'qwen';
+  $('pvBase').value=p?(p.baseUrl||''):'';
+  $('pvModel').value=p?(p.model||''):'';
+  $('pvKey').value=''; $('pvKey').placeholder=p?'留空=保持原 key 不变':'粘贴你的 API Key';
+  $('pvMsg').textContent='';
+  $('pvLabel').focus();
+}
+function cancelPvForm(){$('pvForm').style.display='none';$('pvAddBtn').style.display='';editingId=null}
+function saveProvider(){
+  var prov={label:$('pvLabel').value.trim(),shape:$('pvShape').value,
+            baseUrl:$('pvBase').value.trim(),model:$('pvModel').value.trim(),
+            apiKey:$('pvKey').value.trim()};
+  if(!prov.label||!prov.baseUrl||!prov.model){$('pvMsg').textContent='名称、Base URL、模型名都必填';return}
+  var btn=$('pvSaveBtn');btn.disabled=true;btn.textContent='保存中…';
+  apiPost('/api/handdrawn/providers/save',{id:editingId,provider:prov}).then(function(d){
+    btn.disabled=false;btn.textContent='保存';
+    if(!d.ok){$('pvMsg').textContent='❌ '+(d.error||'保存失败');return}
+    $('pvMsg').textContent='✅ 已保存';
+    cancelPvForm();loadProviders();
+    if(d.provider&&d.provider.id)$('providerSel').value=d.provider.id;
+  }).catch(function(){btn.disabled=false;btn.textContent='保存';$('pvMsg').textContent='网络失败'});
+}
+function delProvider(id){
+  var p=PROVS.find(function(x){return x.id===id}); if(!p)return;
+  if(!confirm('删除自定义模型「'+p.label+'」？'))return;
+  apiPost('/api/handdrawn/providers/delete',{id:id}).then(function(d){
+    if(d.ok){loadProviders();$('provHint').textContent='已删除 '+p.label}
+    else alert('删除失败：'+(d.error||''))});
+}
+
 var GROUPS={kid:['🧒','儿童童趣'],heal:['🌿','治愈插画'],ink:['🏔️','水墨东方'],doodle:['✏️','随性涂鸦'],craft:['✂️','手作质感']};
 
 /* ── 主题 ── */

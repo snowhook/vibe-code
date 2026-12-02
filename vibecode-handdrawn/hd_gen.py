@@ -23,7 +23,7 @@ SKILL_DIR = os.path.join(APP, 'skills', 'hand-drawn-styles')
 PUBLISH_DIR = '/usr/share/nginx/html/handdrawn-out'
 CONFIG_PATH = os.path.expanduser('~/.openclaw/openclaw.json')
 
-AIGEN_DIR = '/home/admin/apps/vibecode-aigen'
+import hd_config
 GEN_MODEL = 'qwen-image-3.0-pro'
 _QWEN_GEN_PATH = '/api/v1/services/aigc/multimodal-generation/generation'
 
@@ -72,66 +72,35 @@ def _tokenplan():
         return 'https://token-plan.cn-beijing.maas.aliyuncs.com', ''
 
 
-def _aigen_cfg():
-    """只读复用 aigen 工具箱的加密云端 API 配置（跨模块依赖：改 aigen_store.config_get 需双查）。"""
-    try:
-        if AIGEN_DIR not in sys.path:
-            sys.path.insert(0, AIGEN_DIR)
-        import aigen_store
-        r = aigen_store.config_get()
-        if r.get('ok') and isinstance(r.get('value'), dict):
-            return r['value'].get('providers') or {}
-    except Exception:
-        pass
-    return {}
-
-
-_AIGEN_MAP = {'aigen-qwen': ('qwen', 'qwen'),
-              'aigen-gemini': ('gemini', 'gemini'),
-              'aigen-doubao': ('doubao', 'doubao')}
-_AIGEN_LABEL = {'qwen': 'aigen · Qwen/Wan', 'gemini': 'aigen · Gemini',
-                'doubao': 'aigen · 豆包 Seedream'}
-
-
 def provider_list():
-    """出图模型目录（只含状态不含密钥值）。"""
-    out = []
+    """出图模型目录（不含密钥值；tokenplan 内置 + 用户自配 hd_config）。"""
     host, key = _tokenplan()
-    out.append({'id': 'tokenplan', 'label': 'Token Plan（Qwen，默认）', 'shape': 'qwen',
-                'model': GEN_MODEL, 'hasKey': bool(key), 'default': True})
-    ag = _aigen_cfg()
-    for pid, (akey, shape) in _AIGEN_MAP.items():
-        p = ag.get(akey) or {}
-        k = str(p.get('apiKey') or '').strip()
-        model = str(p.get('model') or '').strip() or (
-            (p.get('modelPool') or [''])[0] if isinstance(p.get('modelPool'), list) else '')
-        out.append({'id': pid, 'label': _AIGEN_LABEL[shape], 'shape': shape,
-                    'model': model, 'hasKey': bool(k and p.get('baseUrl') and model)})
+    out = [{'id': 'tokenplan', 'label': 'Token Plan（Qwen，内置默认）', 'shape': 'qwen',
+            'model': GEN_MODEL, 'hasKey': bool(key), 'builtin': True}]
+    for p in hd_config.list_public():
+        out.append({'id': p['id'], 'label': p['label'], 'shape': p['shape'],
+                    'model': p['model'], 'hasKey': p['hasKey'], 'builtin': False,
+                    'baseUrl': p['baseUrl'], 'keyMask': p['keyMask']})
     return out
 
 
 def _resolve(pid):
-    """provider id → {id, shape, base, key, model}；缺密钥/缺配置返回 None。"""
+    """provider id 转 {id, shape, base, key, model}；缺密钥/缺配置返回 None。
+    tokenplan=内置；c* 前缀=用户在配置面板自配（data/config.json 0600）。"""
     pid = pid or 'tokenplan'
     if pid == 'tokenplan':
         host, key = _tokenplan()
         if not key:
             return None
         return {'id': pid, 'shape': 'qwen', 'base': host, 'key': key, 'model': GEN_MODEL}
-    pair = _AIGEN_MAP.get(pid)
-    if not pair:
+    p = hd_config.get(pid)
+    if not p or not p.get('apiKey') or not p.get('baseUrl') or not p.get('model'):
         return None
-    akey, shape = pair
-    p = _aigen_cfg().get(akey) or {}
-    base = str(p.get('baseUrl') or '').rstrip('/')
-    key = str(p.get('apiKey') or '').strip()
-    model = str(p.get('model') or '').strip() or (
-        (p.get('modelPool') or [''])[0] if isinstance(p.get('modelPool'), list) else '')
-    if not base or not key or not model:
-        return None
-    if shape == 'qwen':
+    base = str(p['baseUrl']).rstrip('/')
+    if p['shape'] == 'qwen':
         base = base.split('/compatible-mode')[0]
-    return {'id': pid, 'shape': shape, 'base': base, 'key': key, 'model': model}
+    return {'id': pid, 'shape': p['shape'], 'base': base,
+            'key': str(p['apiKey']), 'model': str(p['model'])}
 
 
 def load_styles():
@@ -167,6 +136,53 @@ def _mark_stale_on_boot():
         pass
 
 
+VL_DESC_MODEL = 'qwen3.7-plus'   # 照片内容描述（与看图解题同域同 key）
+VL_SYS = '你是视觉描述助手。只输出 JSON。'
+VL_PROMPT = ('仔细看图，输出 JSON：{"subject":"画面主体的具体描述，40-90字：人物外貌/发型头饰/衣着颜色款式/'
+             '动作姿态，或物体的形状颜色材质；如有背景写主要元素","composition":"构图与裁切，20-40字：'
+             '横竖幅、主体位置、镜头远近、视角"}。描述必须具体可视（写"浅蓝汉服女子坐木船"而不是"一个人"），'
+             '不要风格词、不要评价。')
+
+
+def _vl_once(base, key, photo_b64):
+    body = json.dumps({
+        'model': VL_DESC_MODEL,
+        'messages': [{'role': 'system', 'content': VL_SYS},
+                     {'role': 'user', 'content': [
+                         {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + photo_b64}},
+                         {'type': 'text', 'text': VL_PROMPT}]}],
+        'temperature': 0.1, 'max_tokens': 400,
+    }, ensure_ascii=False).encode('utf-8')
+    req = urllib.request.Request(base + '/compatible-mode/v1/chat/completions',
+                                 data=body, method='POST', headers={
+        'Content-Type': 'application/json',
+        'Authorization': _auth_hdr(key),
+    })
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        data = json.loads(resp.read().decode('utf-8'))
+    raw = data['choices'][0]['message']['content'] or ''
+    m = re.search(r'\{.*\}', raw, re.S)
+    if not m:
+        return '', ''
+    d = json.loads(m.group(0))
+    return (str(d.get('subject', '')).strip()[:160],
+            str(d.get('composition', '')).strip()[:80])
+
+
+def _describe_photo(pv, photo_b64):
+    """用 VL 把照片内容说成文字，注入配方【主体】。
+    先试所选 provider（仅 qwen 形态），失败退回 tokenplan，再失败返回空串对（链路退回原样）。"""
+    for cand in ([pv] if pv['shape'] == 'qwen' else []) + [
+            p for p in [_resolve('tokenplan')] if p and p['base'] != pv.get('base')]:
+        try:
+            subj, comp = _vl_once(cand['base'], cand['key'], photo_b64)
+            if subj:
+                return subj, comp
+        except Exception:
+            continue
+    return '', ''
+
+
 CONTENT_DIRECTIVE = (
     '本次内容：以随请求附带的用户照片为唯一内容来源。完整保留照片中主体（人物/宠物/物体/场景）的'
     '识别特征——外貌、发型与衣着、动作与姿态、相互接触关系、主体在画面中的位置与裁切、横竖构图，'
@@ -189,25 +205,33 @@ FILL_DEFAULTS = {
 }
 
 
-def build_prompt(style_id, subject=''):
+def build_prompt(style_id, subject='', composition=''):
+    """subject/composition = VL 对照片的具体描述。有具体描述时内容锁前置——
+    生图模型对"具体画面内容文字"的遵循远好于"去看图"这类抽象指令（2026-12-03 实证）。"""
     st = STYLES_BY_ID[style_id]
     recipe = st['recipe']
-    # 填占位符（所有【xx】形式）
+    desc = (subject or '').strip()
+    if desc and composition:
+        desc += '。构图：' + composition
+    lock = ('【内容锁定】本次画面内容的唯一来源是随请求附带的用户照片'
+            + ('（第1张图）' if st['anchor'] else '') + '。'
+            + (desc or '照片内容即画面全部内容，先读图再动笔')
+            + '。必须把这张照片的内容转绘成下述画风，保留其中的主体、动作、场景与构图；'
+              '输出与照片无关的内容即为失败。\n\n')
+
     def fill(m):
         key = m.group(1)
-        if key == '主体' and subject:
-            return subject + '\n' + CONTENT_DIRECTIVE
+        if key == '主体':
+            return desc or '即附带照片中的内容（见开头内容锁定）'
         return FILL_DEFAULTS.get(key, '按照片内容自然处理')
     prompt = re.sub(r'【([^】]{1,8})】', fill, recipe)
-    if not st['has_subject'] and subject:
-        prompt = subject.strip() + '\n\n' + prompt
-    lines = [prompt]
+    lines = [lock + prompt]
     if st['anchor']:
         lines.append(
-            '图片角色：第1张是本画风锚点，只提供画法（线条、色板、质感、疏密），第2张是用户原照片，只提供内容。'
-            '严禁复制第1张中的人物、衣着、道具、编号与站位。')
+            '图片角色：第1张=用户照片，是画面内容的唯一来源；第2张=画风锚点，只借鉴它的线条、色板、'
+            '质感与疏密组织，锚点里的任何人物、动物、道具、文字、编号都不得进入画面。')
     else:
-        lines.append('随请求附带的照片只提供内容，按上述配方转绘成手绘作品。')
+        lines.append('随请求附带的照片是画面内容的唯一来源，按上述配方转绘成手绘作品。')
     lines.append(OUTPUT_CONTRACT)
     return '\n\n'.join(lines)
 
@@ -355,7 +379,7 @@ def create_task(style_id, image_data_url, subject='', overlay=False, ratio='phot
         return {'ok': False, 'error': '缺少照片'}
     pv = _resolve(provider)
     if not pv:
-        return {'ok': False, 'error': '该出图模型不可用：密钥缺失或已失效，请换模型或到 aigen 工具箱补 key'}
+        return {'ok': False, 'error': '该出图模型不可用：密钥缺失或已失效，请换模型或在下方「模型配置」里更新 key'}
     from PIL import Image
     raw = base64.b64decode(image_data_url.split(',', 1)[1])
     im = Image.open(io.BytesIO(raw))
@@ -409,17 +433,20 @@ def _run_task(tid, photo_b64, subject, overlay, style_id, size, ratio='photo', p
     upd(model=pv['model'])
     dest = os.path.join(PUBLISH_DIR, tid + '.png')
     try:
-        prompt = build_prompt(style_id, subject)
+        # 用户手填主体优先；否则先让 VL 把照片"说出来"（内容遵循的关键一步）
+        subj_txt, comp_txt = (subject or '').strip(), ''
+        if not subj_txt:
+            upd(progress=22)
+            subj_txt, comp_txt = _describe_photo(pv, photo_b64)
+        prompt = build_prompt(style_id, subj_txt, comp_txt)
         if overlay and OVERLAY:
             prompt += '\n\n' + OVERLAY
-        images = []
+        images = ['data:image/jpeg;base64,' + photo_b64]   # 照片永远排第一
         if st['anchor']:
             apath = os.path.join(DATA, 'anchors', style_id + '.jpg')
             with open(apath, 'rb') as f:
                 images.append('data:image/jpeg;base64,' + base64.b64encode(f.read()).decode())
-            upd(progress=30)
-        images.append('data:image/jpeg;base64,' + photo_b64)
-        upd(progress=40)
+        upd(progress=35)
         kind, payload = _gen_call(pv, prompt, images, size, ratio)
         upd(progress=75)
         _save_result(kind, payload, dest)
@@ -433,7 +460,7 @@ def _run_task(tid, photo_b64, subject, overlay, style_id, size, ratio='photo', p
             pass
         # 仅 qwen 形态有像素尺寸档：方→1024 逐级回退；其余形态失败即止
         if pv['shape'] == 'qwen':
-            full_prompt = build_prompt(style_id, subject) + (
+            full_prompt = build_prompt(style_id, subj_txt, comp_txt) + (
                 '\n\n' + OVERLAY if overlay and OVERLAY else '')
             for alt in ('1328*1328', '1024*1024'):
                 if alt == size:
