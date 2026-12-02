@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import "./styles/skin-v2.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Inter Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.52 0.19 285);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    /* 图表色：1 报纸红（主指标）2 微信绿 3 金色（会员）4 蓝 5 紫 */
+    --chart-1: oklch(0.58 0.19 25);
+    --chart-2: oklch(0.68 0.17 150);
+    --chart-3: oklch(0.76 0.13 75);
+    --chart-4: oklch(0.6 0.15 250);
+    --chart-5: oklch(0.6 0.15 300);
+    --radius: 0.9rem;
+    /* 参考 linux-do/cdk：侧边栏 gray-50 底色、无边框，选中项 gray-100 */
+    --sidebar: rgb(249, 250, 251);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: rgb(243, 244, 246);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: transparent;
+    --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.70 0.16 285);
+    --primary-foreground: oklch(0.16 0.02 285);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.68 0.17 25);
+    --chart-2: oklch(0.74 0.15 150);
+    --chart-3: oklch(0.8 0.12 75);
+    --chart-4: oklch(0.7 0.13 250);
+    --chart-5: oklch(0.7 0.13 300);
+    --sidebar: rgb(24, 26, 45);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: rgb(55, 65, 81);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: transparent;
+    --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+/* 选中菜单加粗 */
+[data-slot="sidebar-menu-button"][data-active="true"] {
+  font-weight: 600;
+}
+
+/* 原生 select 下拉在深色主题下 option 白字白底不可见（用户报"没有选项"根因） */
+select option {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+/* ============ 毛玻璃新皮（与旧站明显区分） ============ */
+body {
+  background-image: linear-gradient(158deg, oklch(0.965 0.014 285), oklch(0.982 0.008 275) 45%, oklch(0.99 0.006 260));
+  background-attachment: fixed;
+}
+.dark body {
+  background-image: linear-gradient(158deg, oklch(0.23 0.045 285), oklch(0.17 0.03 275) 45%, oklch(0.13 0.02 265));
+}
+[data-slot="sidebar-container"] {
+  background: color-mix(in oklab, var(--sidebar) 68%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-right: 1px solid color-mix(in oklab, white 8%, transparent);
+}
+.glass-card {
+  background: color-mix(in oklab, var(--card) 60%, transparent);
+  border: 1px solid color-mix(in oklab, white 14%, transparent);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 8px 24px -18px rgb(20 20 60 / 0.45);
+}
+:root:not(.dark) .glass-card {
+  background: color-mix(in oklab, white 66%, transparent);
+  border-color: color-mix(in oklab, black 6%, transparent);
+}
+[data-slot="dialog-content"] {
+  background: color-mix(in oklab, var(--background) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid color-mix(in oklab, white 12%, transparent);
+}
+[data-slot="alert-dialog-content"] {
+  background: color-mix(in oklab, var(--background) 85%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+/* 生成中进度条（不确定进度：滚动条纹） */
+.gen-progress {
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+}
+.gen-progress::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: 200%;
+  background-image: repeating-linear-gradient(115deg,
+    color-mix(in oklab, var(--primary) 75%, transparent) 0 12px,
+    color-mix(in oklab, var(--primary) 30%, transparent) 12px 24px);
+  animation: gen-stripe 0.9s linear infinite;
+}
+@keyframes gen-stripe {
+  to { transform: translateX(-24px); }
+}
