@@ -106,7 +106,7 @@ function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="API 接口配置"
+        title="系统环境设置"
         actions={
           <Button size="sm" asChild>
             <Link to="/studio">

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssetLibraryRouteImport } from './routes/asset-library'
 import { Route as BatchStudioRouteImport } from './routes/batch-studio'
+import { Route as CanvasStudioRouteImport } from './routes/canvas-studio'
 import { Route as CharactersRouteImport } from './routes/characters'
 import { Route as ConsistencyStudioRouteImport } from './routes/consistency-studio'
 import { Route as CostumesRouteImport } from './routes/costumes'
@@ -44,6 +45,11 @@ const AssetLibraryRoute = AssetLibraryRouteImport.update({
 const BatchStudioRoute = BatchStudioRouteImport.update({
   id: '/batch-studio',
   path: '/batch-studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasStudioRoute = CanvasStudioRouteImport.update({
+  id: '/canvas-studio',
+  path: '/canvas-studio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CharactersRoute = CharactersRouteImport.update({
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/asset-library': typeof AssetLibraryRoute
   '/batch-studio': typeof BatchStudioRoute
+  '/canvas-studio': typeof CanvasStudioRoute
   '/characters': typeof CharactersRoute
   '/consistency-studio': typeof ConsistencyStudioRoute
   '/costumes': typeof CostumesRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/asset-library': typeof AssetLibraryRoute
   '/batch-studio': typeof BatchStudioRoute
+  '/canvas-studio': typeof CanvasStudioRoute
   '/characters': typeof CharactersRoute
   '/consistency-studio': typeof ConsistencyStudioRoute
   '/costumes': typeof CostumesRoute
@@ -188,6 +196,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/asset-library': typeof AssetLibraryRoute
   '/batch-studio': typeof BatchStudioRoute
+  '/canvas-studio': typeof CanvasStudioRoute
   '/characters': typeof CharactersRoute
   '/consistency-studio': typeof ConsistencyStudioRoute
   '/costumes': typeof CostumesRoute
@@ -213,6 +222,7 @@ export interface FileRouteTypes {
     | '/'
     | '/asset-library'
     | '/batch-studio'
+    | '/canvas-studio'
     | '/characters'
     | '/consistency-studio'
     | '/costumes'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/'
     | '/asset-library'
     | '/batch-studio'
+    | '/canvas-studio'
     | '/characters'
     | '/consistency-studio'
     | '/costumes'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/'
     | '/asset-library'
     | '/batch-studio'
+    | '/canvas-studio'
     | '/characters'
     | '/consistency-studio'
     | '/costumes'
@@ -283,6 +295,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AssetLibraryRoute: typeof AssetLibraryRoute
   BatchStudioRoute: typeof BatchStudioRoute
+  CanvasStudioRoute: typeof CanvasStudioRoute
   CharactersRoute: typeof CharactersRoute
   ConsistencyStudioRoute: typeof ConsistencyStudioRoute
   CostumesRoute: typeof CostumesRoute
@@ -323,6 +336,13 @@ declare module '@tanstack/react-router' {
       path: '/batch-studio'
       fullPath: '/batch-studio'
       preLoaderRoute: typeof BatchStudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas-studio': {
+      id: '/canvas-studio'
+      path: '/canvas-studio'
+      fullPath: '/canvas-studio'
+      preLoaderRoute: typeof CanvasStudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/characters': {
@@ -469,6 +489,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AssetLibraryRoute: AssetLibraryRoute,
   BatchStudioRoute: BatchStudioRoute,
+  CanvasStudioRoute: CanvasStudioRoute,
   CharactersRoute: CharactersRoute,
   ConsistencyStudioRoute: ConsistencyStudioRoute,
   CostumesRoute: CostumesRoute,

@@ -1,5 +1,5 @@
 import {
-  AlertTriangleIcon, BoxIcon, BoxesIcon, FilmIcon, FolderIcon, HomeIcon, ImagePlusIcon, ImagesIcon, LayoutGridIcon,
+  AlertTriangleIcon, BoxIcon, BoxesIcon, FilmIcon, FolderIcon, FrameIcon, HomeIcon, ImagePlusIcon, ImagesIcon, LayoutGridIcon,
   PaletteIcon, SettingsIcon, SparklesIcon, TagsIcon, UserIcon, UserRoundIcon,
   WandSparklesIcon, type LucideIcon,
 } from 'lucide-react'
@@ -27,6 +27,7 @@ export const navGroups: NavGroup[] = [
       { title: '全自由生成台', to: '/free-studio', icon: SparklesIcon },
       { title: '人物资产生成台', to: '/consistency-studio', icon: UserRoundIcon },
       { title: '场景道具生成台', to: '/scene-studio', icon: BoxIcon },
+      { title: '综合画布合成台', to: '/canvas-studio', icon: FrameIcon },
       { title: 'AI图片批量生成', to: '/batch-studio', icon: LayoutGridIcon },
       { title: '生成库', to: '/gen-vault', icon: ImagesIcon },
     ],
@@ -46,7 +47,7 @@ export const navGroups: NavGroup[] = [
   {
     label: '配置与说明',
     items: [
-      { title: '大模型API配置', to: '/settings', icon: SettingsIcon },
+      { title: '系统环境设置', to: '/settings', icon: SettingsIcon },
       { title: '标签分类', to: '/tags', icon: TagsIcon },
       { title: '免责与使用说明', to: '/disclaimer', icon: AlertTriangleIcon },
     ],

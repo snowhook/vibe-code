@@ -178,7 +178,7 @@ function useAssetModule(charId: string | undefined, category: AssetCategory, anc
     const img: AssetImage = { id: batchId('asset'), character_id: charId, category, label: r.label, url: r.imageUrl, thumb: r.imageUrl, prompt: r.prompt, provider: String(r.provider), model: r.model, ts: Date.now() }
     try {
       await addAssetImage(img)
-      if (category === 'base') await patchCharacter(charId, { cover: img.url, cover_thumb: img.url })
+      if (category === 'base') await patchCharacter(charId, { cover: img.url, cover_thumb: img.url, cover_from: 'base' })
       setResults((p) => p.map((x) => (x.id === r.id ? { ...x, saved: true } : x)))
       await reload()
       toast.success('已存为角色资产')
@@ -592,10 +592,10 @@ function AssetStudio() {
   const lookdev = useAssetModule(charId, 'lookdev', anchorFor('lookdev'), pid, curModel)
   const base = useAssetModule(charId, 'base', anchorFor('base'), pid, curModel)
 
-  /** 手动指定身份锚点：点任意一张定妆照/已存资产的「设为锚点」 */
+  /** 手动指定身份锚点：点任意一张形象探索/已存资产的「设为锚点」（记录来源，首页「最新入库人物」只取形象探索选定的） */
   const setCover = (url: string, meta?: { pid?: string; model?: string }) => {
-    setDraft((d) => ({ ...(d || { id: '', ts: Date.now(), name: '' }), cover: url, cover_thumb: url }))
-    if (draft?.id) void patchCharacter(draft.id, { cover: url, cover_thumb: url }).then(() => void reloadChars())
+    setDraft((d) => ({ ...(d || { id: '', ts: Date.now(), name: '' }), cover: url, cover_thumb: url, cover_from: 'lookdev' }))
+    if (draft?.id) void patchCharacter(draft.id, { cover: url, cover_thumb: url, cover_from: 'lookdev' }).then(() => void reloadChars())
     // 锁定出图模型：这张是谁出的，后面所有模块就都用谁 —— 跨图一致性最稳
     const mp = meta?.pid && (PROVIDERS as string[]).includes(meta.pid) ? (meta.pid as ImageProviderId) : undefined
     if (mp) {
@@ -615,8 +615,8 @@ function AssetStudio() {
     if (!first?.imageUrl || autoCoverRef.current === first.id) return
     autoCoverRef.current = first.id
     const url = first.imageUrl
-    setDraft((d) => ({ ...(d || { id: '', ts: Date.now(), name: '' }), cover: url, cover_thumb: url }))
-    if (draft?.id) void patchCharacter(draft.id, { cover: url, cover_thumb: url }).then(() => void reloadChars())
+    setDraft((d) => ({ ...(d || { id: '', ts: Date.now(), name: '' }), cover: url, cover_thumb: url, cover_from: 'base' }))
+    if (draft?.id) void patchCharacter(draft.id, { cover: url, cover_thumb: url, cover_from: 'base' }).then(() => void reloadChars())
     toast.success(`已自动把「${first.label}」设为定妆照（点其它图的「存为资产」可切换）`)
   }, [base.results, draft?.cover, draft?.id])
   const turnaround = useAssetModule(charId, 'turnaround', anchorFor('turnaround'), pid, curModel)
@@ -929,7 +929,7 @@ function AssetStudio() {
         }} />
 
       <ModuleCard category="base" hook={base} model={curModel} anchors={anchorFor('base')} project={projectName} projectId={projectId} desc={desc} onRevise={openRevise}
-        onBaseSaved={(img) => { setDraft((d) => (d ? { ...d, cover: img.url, cover_thumb: img.url } : d)); void reloadChars() }}
+        onBaseSaved={(img) => { setDraft((d) => (d ? { ...d, cover: img.url, cover_thumb: img.url, cover_from: 'base' } : d)); void reloadChars() }}
         options={
           <div>
             <div className="flex gap-1.5">

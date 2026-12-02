@@ -54,6 +54,8 @@ export interface CharacterAsset {
   identity_thumb?: string
   cover?: string           // 基础定妆照（视觉锚点）
   cover_thumb?: string
+  /** 锚点来源：lookdev=形象探索里点靶心选定；base=定妆照；upload=上传图 */
+  cover_from?: 'lookdev' | 'base' | 'upload' | string
   project_id?: string      // 所属项目（一个项目下多个角色）
   ver?: number
 }
