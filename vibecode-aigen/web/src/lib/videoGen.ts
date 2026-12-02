@@ -40,10 +40,16 @@ export const VIDEO_META: Record<VideoProviderId, VideoMeta> = {
   },
   doubao: {
     name: '豆包 Seedance',
-    models: ['doubao-seedance-1-0-pro-250528', 'doubao-seedance-1-0-lite-i2v-250428'],
+    models: [
+      'doubao-seedance-2-0-260128',
+      'doubao-seedance-2-5-260628',
+      'doubao-seedance-2-5-flash-261115',
+      'doubao-seedance-2-0-fast-260128',
+      'doubao-seedance-2-0-mini-260615',
+    ],
     defaultBase: 'https://ark.cn-beijing.volces.com/api/v3',
     image2video: true,
-    hint: '与生图同一把方舟 Key；模型名必须是你已开通的推理接入点或官方模型 ID',
+    hint: '与生图同一把方舟 Key；视频模型要在火山方舟「开通管理」里单独开通（图片能出、视频 403 就是没开通）',
   },
   minimax: {
     name: 'MiniMax 海螺',
@@ -329,7 +335,38 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
   if (provider === 'doubao') {
     const content: any[] = [{ type: 'text', text: `${prompt}\n--ratio ${ratio} --duration ${duration}` }]
     if (image) content.push({ type: 'image_url', image_url: { url: image } })
-    const sub = await postJson(`${base}/contents/generations/tasks`, { model, content }, { Authorization: `Bearer ${key}` }, config, signal)
+    // 方舟账号能用的 Seedance 型号因开通情况而异：403 AccessDenied / 404 NotFound 就换下一个再试
+    const candidates = Array.from(
+      new Set([
+        model,
+        'doubao-seedance-2-0-260128',
+        'doubao-seedance-2-5-flash-261115',
+        'doubao-seedance-2-5-260628',
+        'doubao-seedance-2-0-fast-260128',
+        'doubao-seedance-2-0-mini-260615',
+      ].filter(Boolean)),
+    )
+    let sub: any = null
+    let usedModel = model
+    const tried: string[] = []
+    for (const m of candidates) {
+      try {
+        sub = await postJson(`${base}/contents/generations/tasks`, { model: m, content }, { Authorization: `Bearer ${key}` }, config, signal)
+        usedModel = m
+        break
+      } catch (e) {
+        const msg = String((e as Error)?.message || e)
+        tried.push(`${m}: ${msg.slice(0, 90)}`)
+        if (/HTTP 40[034]|AccessDenied|NotFound|not exist|do not have access/i.test(msg)) continue
+        throw e
+      }
+    }
+    if (!sub) {
+      throw new Error(
+        `豆包这个 Key 没有可用的视频模型（Seedance）：${tried.join('；')}。` +
+          `请到火山方舟控制台「开通管理」里开通 Seedance 视频模型（图片能出、视频报 403 就是没开通视频）。`,
+      )
+    }
     const taskId = String(sub?.id || '')
     if (!taskId) throw new Error(`方舟没返回任务 id：${sub?.error?.message || JSON.stringify(sub).slice(0, 160)}`)
     const url = await poll(async () => {
@@ -339,7 +376,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
       if (st === 'failed') return { done: false, error: `Seedance 失败：${j?.error?.message || '未知原因'}` }
       return { done: false, wait: st === 'queued' ? '排队中…' : `生成中… ${j?.progress ?? ''}` }
     }, onProgress, signal)
-    return { url, taskId, provider, model }
+    return { url, taskId, provider, model: usedModel }
   }
 
   // minimax

@@ -194,7 +194,7 @@ const DEFAULT_API_CONFIG: ApiConfig = {
     gemini: { model: 'veo-3.1-fast-generate-preview' },
     kling: { model: 'kling-v2-6' },
     qwen: { model: 'wan2.5-i2v-preview' },
-    doubao: { model: 'doubao-seedance-1-0-pro-250528' },
+    doubao: { model: 'doubao-seedance-2-0-260128' },
     minimax: { model: 'MiniMax-Hailuo-02' },
   },
 }
