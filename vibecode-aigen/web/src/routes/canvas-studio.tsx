@@ -196,6 +196,10 @@ function CanvasStudio() {
   const [sources, setSources] = useState<Record<SourceTab, SourceItem[] | null>>(EMPTY_SOURCES)
   const [loadingSrc, setLoadingSrc] = useState(false)
   const [previewUrl, setPreviewUrl] = useState('')
+  /** 即将发给模型的首帧（点「预览首帧」可核对） */
+  const [frameUrl, setFrameUrl] = useState('')
+  /** 合成首帧时没画进去的素材（跨域等原因） */
+  const [missedImgs, setMissedImgs] = useState<string[]>([])
   const [exporting, setExporting] = useState(false)
   /** 生成视频弹窗 */
   const { apiConfig, updateApiConfig } = useStudio()
@@ -540,6 +544,7 @@ function CanvasStudio() {
     const maxX = frame ? frame.x + frame.w : Math.max(...corners.map((c) => c[0]))
     const maxY = frame ? frame.y + frame.h : Math.max(...corners.map((c) => c[1]))
     const pad = frame ? 0 : 24
+    const missed: string[] = []
     const W = Math.round(maxX - minX + pad * 2)
     const H = Math.round(maxY - minY + pad * 2)
     const ratio = Math.min(1, cap / Math.max(W, H))
@@ -600,9 +605,11 @@ function CanvasStudio() {
           im.src = it.url
         })
         if (img) ctx.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h)
+        else missed.push(it.label || it.url.slice(0, 48))
       }
       ctx.restore()
     }
+    setMissedImgs(missed)
     return canvas
   }
 
@@ -626,6 +633,16 @@ function CanvasStudio() {
       toast.error(`导出失败：${String((e as Error)?.message || e)}`)
     } finally {
       setExporting(false)
+    }
+  }
+
+  /** 预览真正要发给模型的首帧（整张画布的合成图） */
+  const previewFrame = async () => {
+    try {
+      const c = await composeCanvas(1920)
+      setFrameUrl(c.toDataURL('image/jpeg', 0.92))
+    } catch (e) {
+      toast.error(`合成首帧失败：${String((e as Error)?.message || e)}`)
     }
   }
 
@@ -671,6 +688,7 @@ function CanvasStudio() {
     try {
       // 首帧 = 整张画布（模型看到全部图与文字），提示词负责把版面与关系读给它听
       const canvas = await composeCanvas(1920)
+      if (missedImgs.length > 0) toast.info(`注意：${missedImgs.length} 张素材没画进首帧（跨域），模型看不到它们`)
       const first = canvas.toDataURL('image/jpeg', 0.92)
       const res = await generateVideo({
         config: apiConfig,
@@ -965,6 +983,7 @@ function CanvasStudio() {
       )}
 
       <ImageViewer open={!!previewUrl} onOpenChange={(v) => { if (!v) setPreviewUrl('') }} imageUrl={previewUrl} title="素材大图" />
+      <ImageViewer open={!!frameUrl} onOpenChange={(v) => { if (!v) setFrameUrl('') }} imageUrl={frameUrl} title="即将发给模型的首帧（整张画布）" />
 
       {/* 生成视频：当前画布当首帧 */}
       <Dialog open={vidOpen} onOpenChange={(v) => { if (!v && !vidBusy) setVidOpen(false) }}>
@@ -1000,6 +1019,9 @@ function CanvasStudio() {
                   {apiConfig.videoModel[apiConfig.videoModel.active]?.model || VIDEO_META[apiConfig.videoModel.active]?.models[0]}
                 </span>
                 <span className="text-muted-foreground">首帧 = 整张画布（{items.length} 块素材都在画面里）</span>
+                {missedImgs.length > 0 && (
+                  <span className="text-red-600">有 {missedImgs.length} 张图没画进首帧：{missedImgs.join('、')}</span>
+                )}
               </div>
               <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                 <Button
@@ -1014,6 +1036,14 @@ function CanvasStudio() {
                   }}
                 >
                   <TypeIcon className="size-3" />按画布编译
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => void previewFrame()}
+                >
+                  <FrameIcon className="size-3" />预览首帧
                 </Button>
                 <span className="text-muted-foreground">
                   {scriptHint || '读画布：每块图的位置（左/中/右、上/下）、落在它里面的文字、箭头表示的关系；没归属的文字 = 全局设定'}
