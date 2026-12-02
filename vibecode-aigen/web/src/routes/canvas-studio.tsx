@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { DownloadIcon, FrameIcon, Link2Icon, PlusIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TypeIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
+import { DownloadIcon, FilmIcon, FrameIcon, Link2Icon, PlusIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TypeIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ImageViewer } from '@/components/common/ImageViewer'
 import { toast } from '@/lib/notifications'
@@ -10,6 +11,8 @@ import { loadSceneLibrary } from '@/lib/sceneLib'
 import { loadCharacters } from '@/lib/characterAssets'
 import { loadMerged } from '@/lib/merged'
 import { referenceImageUrl } from '@/lib/recipeImages'
+import { useStudio } from '@/store/studioStore'
+import { VIDEO_META, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
 
 export const Route = createFileRoute('/canvas-studio')({
   staticData: { title: '综合画布合成台' },
@@ -193,6 +196,16 @@ function CanvasStudio() {
   const [loadingSrc, setLoadingSrc] = useState(false)
   const [previewUrl, setPreviewUrl] = useState('')
   const [exporting, setExporting] = useState(false)
+  /** 生成视频弹窗 */
+  const { apiConfig } = useStudio()
+  const [vidOpen, setVidOpen] = useState(false)
+  const [vidPrompt, setVidPrompt] = useState('')
+  const [vidDuration, setVidDuration] = useState(5)
+  const [vidRatio, setVidRatio] = useState<'16:9' | '9:16' | '1:1'>('16:9')
+  const [vidBusy, setVidBusy] = useState(false)
+  const [vidProgress, setVidProgress] = useState('')
+  const [vidResult, setVidResult] = useState<VideoResult | null>(null)
+  const [vidRecords, setVidRecords] = useState<VideoRecord[]>(() => loadVideoRecords())
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
@@ -504,90 +517,92 @@ function CanvasStudio() {
     return m
   }, [items])
 
+  /** 把当前画布合成成一张 canvas（导出与「生成视频」首帧共用） */
+  const composeCanvas = async (cap = 4096): Promise<HTMLCanvasElement> => {
+    if (items.length === 0) throw new Error('画布还是空的，先从图库加素材')
+    const corners = items.flatMap((it) => {
+      const rad = (it.rot * Math.PI) / 180
+      const cx = it.x + it.w / 2
+      const cy = it.y + it.h / 2
+      return [[-it.w / 2, -it.h / 2], [it.w / 2, -it.h / 2], [-it.w / 2, it.h / 2], [it.w / 2, it.h / 2]]
+        .map(([dx, dy]) => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)])
+    })
+    const minX = Math.min(...corners.map((c) => c[0]))
+    const minY = Math.min(...corners.map((c) => c[1]))
+    const maxX = Math.max(...corners.map((c) => c[0]))
+    const maxY = Math.max(...corners.map((c) => c[1]))
+    const pad = 24
+    const W = Math.round(maxX - minX + pad * 2)
+    const H = Math.round(maxY - minY + pad * 2)
+    const ratio = Math.min(1, cap / Math.max(W, H))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(W * ratio))
+    canvas.height = Math.max(1, Math.round(H * ratio))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('画布不可用')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    const ordered = [...items].sort((a, b) => a.z - b.z)
+
+    ctx.scale(ratio, ratio)
+    ctx.translate(-minX + pad, -minY + pad)
+    ctx.strokeStyle = '#2f6fed'
+    ctx.fillStyle = '#2f6fed'
+    ctx.lineWidth = 3
+    for (const l of links) {
+      const a = byId.get(l.from)
+      const b = byId.get(l.to)
+      if (!a || !b) continue
+      const p1 = edgePoint(a, b)
+      const p2 = edgePoint(b, a)
+      ctx.beginPath()
+      ctx.moveTo(p1.x, p1.y)
+      ctx.lineTo(p2.x, p2.y)
+      ctx.stroke()
+      const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
+      const head = 14
+      ctx.beginPath()
+      ctx.moveTo(p2.x, p2.y)
+      ctx.lineTo(p2.x - head * Math.cos(ang - 0.4), p2.y - head * Math.sin(ang - 0.4))
+      ctx.lineTo(p2.x - head * Math.cos(ang + 0.4), p2.y - head * Math.sin(ang + 0.4))
+      ctx.closePath()
+      ctx.fill()
+    }
+
+    for (const it of ordered) {
+      ctx.save()
+      ctx.translate(it.x + it.w / 2, it.y + it.h / 2)
+      ctx.rotate((it.rot * Math.PI) / 180)
+      if (it.kind === 'text') {
+        ctx.fillStyle = it.color
+        ctx.font = `${it.fontSize}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`
+        ctx.textBaseline = 'top'
+        const lines = wrapText(ctx, it.text, it.w)
+        const lh = it.fontSize * 1.35
+        lines.forEach((line, i) => {
+          if ((i + 1) * lh > it.h + it.fontSize) return
+          ctx.fillText(line, -it.w / 2, -it.h / 2 + i * lh)
+        })
+      } else {
+        const img = await new Promise<HTMLImageElement | null>((resolve) => {
+          const im = new Image()
+          im.crossOrigin = 'anonymous'
+          im.onload = () => resolve(im)
+          im.onerror = () => resolve(null)
+          im.src = it.url
+        })
+        if (img) ctx.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h)
+      }
+      ctx.restore()
+    }
+    return canvas
+  }
+
   /** 导出：按所有元素的包围盒合成一张 PNG（含文字与连接线） */
   const exportPng = async () => {
-    if (items.length === 0) { toast.info('画布还是空的，先从图库加素材'); return }
     setExporting(true)
     try {
-      // 旋转后的四角参与包围盒计算
-      const corners = items.flatMap((it) => {
-        const rad = (it.rot * Math.PI) / 180
-        const cx = it.x + it.w / 2
-        const cy = it.y + it.h / 2
-        return [[-it.w / 2, -it.h / 2], [it.w / 2, -it.h / 2], [-it.w / 2, it.h / 2], [it.w / 2, it.h / 2]]
-          .map(([dx, dy]) => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)])
-      })
-      const minX = Math.min(...corners.map((c) => c[0]))
-      const minY = Math.min(...corners.map((c) => c[1]))
-      const maxX = Math.max(...corners.map((c) => c[0]))
-      const maxY = Math.max(...corners.map((c) => c[1]))
-      const pad = 24
-      const W = Math.round(maxX - minX + pad * 2)
-      const H = Math.round(maxY - minY + pad * 2)
-      const cap = 4096
-      const ratio = Math.min(1, cap / Math.max(W, H))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(W * ratio))
-      canvas.height = Math.max(1, Math.round(H * ratio))
-      const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('画布不可用')
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      const ordered = [...items].sort((a, b) => a.z - b.z)
-
-      // 连接线先画，压在元素下面
-      ctx.scale(ratio, ratio)
-      ctx.translate(-minX + pad, -minY + pad)
-      ctx.strokeStyle = '#2f6fed'
-      ctx.fillStyle = '#2f6fed'
-      ctx.lineWidth = 3
-      for (const l of links) {
-        const a = byId.get(l.from)
-        const b = byId.get(l.to)
-        if (!a || !b) continue
-        const p1 = edgePoint(a, b)
-        const p2 = edgePoint(b, a)
-        ctx.beginPath()
-        ctx.moveTo(p1.x, p1.y)
-        ctx.lineTo(p2.x, p2.y)
-        ctx.stroke()
-        const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
-        const head = 14
-        ctx.beginPath()
-        ctx.moveTo(p2.x, p2.y)
-        ctx.lineTo(p2.x - head * Math.cos(ang - 0.4), p2.y - head * Math.sin(ang - 0.4))
-        ctx.lineTo(p2.x - head * Math.cos(ang + 0.4), p2.y - head * Math.sin(ang + 0.4))
-        ctx.closePath()
-        ctx.fill()
-      }
-
-      for (const it of ordered) {
-        ctx.save()
-        ctx.translate(it.x + it.w / 2, it.y + it.h / 2)
-        ctx.rotate((it.rot * Math.PI) / 180)
-        if (it.kind === 'text') {
-          ctx.fillStyle = it.color
-          ctx.font = `${it.fontSize}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`
-          ctx.textBaseline = 'top'
-          const lines = wrapText(ctx, it.text, it.w)
-          const lh = it.fontSize * 1.35
-          lines.forEach((line, i) => {
-            if ((i + 1) * lh > it.h + it.fontSize) return
-            ctx.fillText(line, -it.w / 2, -it.h / 2 + i * lh)
-          })
-        } else {
-          const img = await new Promise<HTMLImageElement | null>((resolve) => {
-            const im = new Image()
-            im.crossOrigin = 'anonymous'
-            im.onload = () => resolve(im)
-            im.onerror = () => resolve(null)
-            im.src = it.url
-          })
-          if (img) ctx.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h)
-        }
-        ctx.restore()
-      }
-
+      const canvas = await composeCanvas(4096)
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'))
       if (!blob) throw new Error('导出失败')
       const url = URL.createObjectURL(blob)
@@ -603,6 +618,43 @@ function CanvasStudio() {
       toast.error(`导出失败：${String((e as Error)?.message || e)}`)
     } finally {
       setExporting(false)
+    }
+  }
+
+  /** 用当前画布当首帧，调厂商视频模型生成一段视频 */
+  const runVideo = async () => {
+    if (items.length === 0) { toast.info('画布还是空的，先摆好素材再生成视频'); return }
+    setVidBusy(true)
+    setVidProgress('正在合成画布首帧…')
+    setVidResult(null)
+    try {
+      const canvas = await composeCanvas(1920)
+      const first = canvas.toDataURL('image/jpeg', 0.92)
+      const res = await generateVideo({
+        config: apiConfig,
+        provider: apiConfig.videoModel.active,
+        prompt: vidPrompt,
+        image: first,
+        duration: vidDuration,
+        ratio: vidRatio,
+        onProgress: (t) => setVidProgress(t),
+      })
+      setVidResult(res)
+      setVidRecords(addVideoRecord({
+        url: res.url,
+        provider: res.provider,
+        model: res.model,
+        prompt: vidPrompt,
+        thumb: first.length < 120000 ? first : undefined,
+      }))
+      toast.success('视频生成完成，先下载保存（厂商链接会过期）')
+      setVidProgress('')
+    } catch (e) {
+      const msg = String((e as Error)?.message || e)
+      setVidProgress('')
+      toast.error(msg.includes('已取消') ? '已取消生成' : `生成失败：${msg}`)
+    } finally {
+      setVidBusy(false)
     }
   }
 
@@ -676,6 +728,7 @@ function CanvasStudio() {
         )}
         <span className="mx-1 h-4 w-px bg-border" />
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={exporting} onClick={() => void exportPng()}><DownloadIcon className="size-3.5" />{exporting ? '导出中…' : '导出合成图'}</Button>
+        <Button size="sm" variant="default" className="h-7 px-2 text-[11px]" onClick={() => setVidOpen(true)}><FilmIcon className="size-3.5" />生成视频</Button>
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => { if (window.confirm(`清空画布上 ${items.length} 块素材与 ${links.length} 条连线？（不可撤销）`)) { setItems(() => []); setLinks(() => []); setSelected(null); setEditing(null) } }}><Trash2Icon className="size-3.5" />清空画布</Button>
         <span className="ml-auto font-mono text-[10px] text-muted-foreground">{items.length} 块素材 · {links.length} 条连线</span>
       </div>
@@ -870,6 +923,101 @@ function CanvasStudio() {
       )}
 
       <ImageViewer open={!!previewUrl} onOpenChange={(v) => { if (!v) setPreviewUrl('') }} imageUrl={previewUrl} title="素材大图" />
+
+      {/* 生成视频：当前画布当首帧 */}
+      <Dialog open={vidOpen} onOpenChange={(v) => { if (!v && !vidBusy) setVidOpen(false) }}>
+        <DialogContent className="max-h-[92dvh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><FilmIcon className="size-4" />按画布生成视频</DialogTitle>
+            <DialogDescription>
+              把当前画布合成图当首帧，交给视频模型让它动起来。模型在「系统环境设置 → AI 生成视频 · 视频模型」里选，Key 与生图共用同一份。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <div className="min-w-0">
+              <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="rounded-[1px] bg-primary px-1.5 py-0.5 font-mono text-primary-foreground">
+                  {VIDEO_META[apiConfig.videoModel.active]?.name}
+                </span>
+                <span className="rounded-[1px] border border-border/60 px-1.5 py-0.5 font-mono">
+                  {apiConfig.videoModel[apiConfig.videoModel.active]?.model || VIDEO_META[apiConfig.videoModel.active]?.models[0]}
+                </span>
+                <span className="text-muted-foreground">首帧 = 当前画布（{items.length} 块素材）</span>
+              </div>
+              <textarea
+                value={vidPrompt}
+                onChange={(e) => setVidPrompt(e.target.value)}
+                rows={3}
+                placeholder="描述怎么动：镜头缓缓推进，人物轻轻转头微笑，头发与衣角随风微动，光线自然，画面稳定"
+                className="w-full resize-y rounded-[2px] border border-input bg-transparent px-2 py-1.5 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                <span>时长</span>
+                {[5, 10].map((d) => (
+                  <button key={d} type="button" onClick={() => setVidDuration(d)}
+                    className={`rounded-[1px] border px-2 py-0.5 ${vidDuration === d ? 'border-foreground bg-foreground text-background' : 'border-border/60'}`}>
+                    {d} 秒
+                  </button>
+                ))}
+                <span className="ml-2">比例</span>
+                {(['16:9', '9:16', '1:1'] as const).map((r) => (
+                  <button key={r} type="button" onClick={() => setVidRatio(r)}
+                    className={`rounded-[1px] border px-2 py-0.5 font-mono ${vidRatio === r ? 'border-foreground bg-foreground text-background' : 'border-border/60'}`}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col justify-end gap-2">
+              <Button size="sm" className="h-8" disabled={vidBusy} onClick={() => void runVideo()}>
+                {vidBusy ? '生成中…' : vidResult ? '再生成一条' : '开始生成'}
+              </Button>
+              {vidResult && (
+                <Button size="sm" variant="outline" className="h-8" asChild>
+                  <a href={vidResult.url} target="_blank" rel="noreferrer" download>下载这段视频</a>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {vidBusy && (
+            <div className="rounded-[2px] border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+              {vidProgress || '已提交，等厂商出片…'} 一般 1–3 分钟，别关这个弹窗。
+            </div>
+          )}
+
+          {vidResult && (
+            <div className="rounded-[2px] border border-border/60 p-2">
+              <video src={vidResult.url} controls playsInline className="max-h-[46dvh] w-full rounded-[2px] bg-black" />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {VIDEO_META[vidResult.provider]?.name} · {vidResult.model} · 厂商链接一般 24 小时后失效，满意就先下载。
+              </p>
+            </div>
+          )}
+
+          {vidRecords.length > 0 && (
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <h4 className="text-xs font-semibold">最近生成的视频（{vidRecords.length}）</h4>
+                <span className="text-[10px] text-muted-foreground">只在本机记录，删掉不影响厂商那边</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {vidRecords.map((r) => (
+                  <div key={r.id} className="rounded-[1px] border border-border/50 p-1">
+                    <video src={r.url} muted playsInline preload="metadata" controls className="h-24 w-full rounded-[1px] bg-black" />
+                    <div className="mt-1 flex items-center justify-between gap-1">
+                      <span className="truncate font-mono text-[9px] text-muted-foreground">{r.model}</span>
+                      <button type="button" className="text-[10px] text-muted-foreground hover:text-destructive"
+                        onClick={() => setVidRecords(removeVideoRecord(r.id))}>删除</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

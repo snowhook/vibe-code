@@ -3,7 +3,6 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import {
   ArrowRightIcon,
   BoxIcon,
-  CheckIcon,
   ClockIcon,
   FrameIcon,
   ImagePlusIcon,
@@ -89,39 +88,18 @@ function StudioCta({ to, icon, title, desc, primary, disabled }: { to: string; i
   return <Link to={to}>{inner}</Link>
 }
 
-/** 缩略图卡片（随机/最新共用）：点击=预览 */
-function ThumbCard({ it, picked, onOpen }: { it: UnifiedItem; picked?: boolean; onOpen: () => void }) {
-  return (
-    <div
-      onClick={onOpen}
-      className="group relative cursor-pointer overflow-hidden rounded-[2px] bg-background ring-1 ring-border/40 transition hover:-translate-y-0.5 hover:shadow-md"
-    >
-      <div className="relative aspect-4/5 overflow-hidden">
-        <img src={referenceImageUrl(it.缩略图)} alt={it.名称} loading="lazy" decoding="async" className="h-full w-full object-cover transition group-hover:scale-105" style={it.焦點 ? { objectPosition: `${it.焦點.x}% ${it.焦點.y}%` } : undefined} />
-        <span className="absolute right-1.5 bottom-1.5 flex size-6 items-center justify-center rounded-full text-white shadow transition group-hover:bg-primary group-hover:text-white">
-          {picked ? <CheckIcon className="size-3.5" /> : <ArrowRightIcon className="size-3.5" />}
-        </span>
-      </div>
-      <div className="p-1.5">
-        <div className="truncate text-[11px] font-medium">{it.名称}</div>
-        <div className="truncate text-[10px] text-muted-foreground">{it.标签.slice(0, 3).join(' · ')}</div>
-      </div>
-    </div>
-  )
-}
-
-/** 人物资产库的锚点卡：形象探索里点靶心选定的那张人物图 */
+/** 人物资产库的资产卡：角色名 + 锚点图 */
 function CharAnchorCard({ c, onOpen }: { c: CharacterAsset; onOpen: () => void }) {
   const src = referenceImageUrl(c.cover_thumb || c.cover || '')
   return (
     <div onClick={onOpen} className="group relative cursor-pointer overflow-hidden rounded-[2px] bg-background ring-1 ring-border/40 transition hover:-translate-y-0.5 hover:shadow-md">
       <div className="relative aspect-4/5 overflow-hidden">
         <img src={src} alt={c.name} loading="lazy" decoding="async" className="h-full w-full object-cover transition group-hover:scale-105" />
-        <span className="absolute top-1.5 left-1.5 rounded bg-emerald-600/85 px-1 py-0.5 font-mono text-[9px] leading-none text-white">锚点</span>
+        <span className="absolute top-1.5 left-1.5 rounded bg-emerald-600/85 px-1 py-0.5 font-mono text-[9px] leading-none text-white">资产</span>
       </div>
       <div className="p-1.5">
         <div className="truncate text-[11px] font-medium">{c.name || '未命名角色'}</div>
-        <div className="truncate text-[10px] text-muted-foreground">人物资产 · 形象探索</div>
+        <div className="truncate text-[10px] text-muted-foreground">人物资产库</div>
       </div>
     </div>
   )
@@ -276,30 +254,13 @@ function DashboardPage() {
     }
   }, [data])
 
-  const latest = useMemo(() => {
-    if (!data) return []
-    const all = (['portrait', 'costume', 'pose', 'expression'] as const).flatMap((k) => data.items[k])
-    const ts = (i: UnifiedItem) => Number((i.raw as { ts?: number }).ts || 0)
-    return all.filter((i) => !i.归档 && ts(i) > 0).sort((a, b) => ts(b) - ts(a)).slice(0, 10)
-  }, [data])
-
-  /** 人物资产库的「形象锚点」：只取在形象探索里点靶心选定的人物图 */
+  /** 最新人物资产：只从「人物资产库」（characters）读，按入库时间倒序 */
   const latestChars = useMemo(() => {
     return (chars || [])
-      .filter((c) => c.cover && c.cover_from === 'lookdev')
+      .filter((c) => Boolean(c.cover))
       .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
-      .slice(0, 12)
+      .slice(0, 10)
   }, [chars])
-
-  /** 最新入库人物：四库条目 + 人物资产库锚点，按时间混排 */
-  const latestMixed = useMemo(() => {
-    const tsOf = (i: UnifiedItem) => Number((i.raw as { ts?: number }).ts || 0)
-    const rows = [
-      ...latest.map((it) => ({ key: `lib-${it.key}`, ts: tsOf(it), lib: it, char: null as CharacterAsset | null })),
-      ...latestChars.map((c) => ({ key: `char-${c.id}`, ts: Number(c.ts || 0), lib: null as UnifiedItem | null, char: c })),
-    ]
-    return rows.sort((a, b) => b.ts - a.ts).slice(0, 10)
-  }, [latest, latestChars])
 
   const previewThumbs = useMemo(() => {
     if (!data) return { pose: [], costume: [], portrait: [], expression: [] }
@@ -330,25 +291,27 @@ function DashboardPage() {
       {/* 生成图展览（最新 / 随机）——首页最上方 */}
       <VaultShowcase />
 
-      {/* 最新入库人物 */}
+      {/* 最新人物资产 */}
       <section className="rounded-[2px] glass-card border border-border/50 p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-base">
             <span className="font-mono text-[10px] tracking-[0.18em] text-muted-foreground">02</span>
-            最新入库人物
-            <span className="text-xs font-normal text-muted-foreground">最近入库 10 位（四库条目 + 人物资产库「形象锚点」混排）</span>
+            最新人物资产
+            <span className="text-xs font-normal text-muted-foreground">人物资产库最近入库的 10 位角色</span>
           </h2>
           <Button variant="ghost" size="sm" asChild>
             <Link to="/asset-library">人物资产库<ArrowRightIcon className="size-3.5" /></Link>
           </Button>
         </div>
-        {latestMixed.length === 0 ? (
-          <p className="mt-4 text-xs text-muted-foreground">暂无带时间戳的入库条目（原生条目不计）。</p>
+        {latestChars.length === 0 ? (
+          <p className="mt-4 text-xs text-muted-foreground">
+            人物资产库还是空的。到
+            <Link to="/consistency-studio" search={{ char: undefined, proj: undefined, cat: undefined }} className="mx-1 underline">人物资产台</Link>
+            建第一个角色，定妆照存成资产后就会出现在这里。
+          </p>
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5 lg:grid-cols-10">
-            {latestMixed.map((row) => (row.char
-              ? <CharAnchorCard key={row.key} c={row.char} onOpen={() => setCharPreview(row.char)} />
-              : row.lib ? <ThumbCard key={row.key} it={row.lib} onOpen={() => setPreview(row.lib)} /> : null))}
+            {latestChars.map((c) => <CharAnchorCard key={c.id} c={c} onOpen={() => setCharPreview(c)} />)}
           </div>
         )}
       </section>

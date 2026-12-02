@@ -294,6 +294,22 @@ export interface TextModelSettings {
   google: TextModelConfig
 }
 
+/** 视频生成厂商：与生图共用同一厂商的 baseUrl / apiKey，只把「视频模型」单独配 */
+export type VideoProviderId = 'kling' | 'qwen' | 'doubao' | 'minimax'
+
+export interface VideoModelConfig {
+  /** 视频模型 ID（留空 = 用该厂商内置列表的第一个） */
+  model: string
+}
+
+export interface VideoModelSettings {
+  active: VideoProviderId
+  kling: VideoModelConfig
+  qwen: VideoModelConfig
+  doubao: VideoModelConfig
+  minimax: VideoModelConfig
+}
+
 export interface ApiConfig {
   activeProvider: ImageProviderId
   imagePassMode: ImagePassMode
@@ -311,6 +327,8 @@ export interface ApiConfig {
   customModels: CustomModelPreset[]
   /** 「AI 出提示词」用的文本模型（与生图通道独立，可单独配 Key） */
   textModel: TextModelSettings
+  /** 「画布生成视频」用的视频模型（与生图共用厂商 Key，只单独选模型） */
+  videoModel: VideoModelSettings
 }
 
 export interface GenerationHistoryItem {

@@ -1,0 +1,303 @@
+// 图生视频 / 文生视频：四家厂商适配（可灵 / 阿里云百炼 Wan / 豆包 Seedance / MiniMax 海螺）
+// 与生图共用同一份厂商 baseUrl + apiKey，只有「视频模型」在系统环境设置里单独选。
+import type { ApiConfig, VideoProviderId } from '@/types/gallery'
+import { smartFetch } from '@/services/aiGenerator'
+import { klingAuthHeader } from './klingAuth'
+
+export interface VideoMeta {
+  name: string
+  /** 内置可选模型（下拉提示，可手输） */
+  models: string[]
+  defaultBase: string
+  /** 支持的首帧图生视频？ */
+  image2video: boolean
+  hint: string
+}
+
+export const VIDEO_PROVIDER_IDS: VideoProviderId[] = ['kling', 'qwen', 'doubao', 'minimax']
+
+export const VIDEO_META: Record<VideoProviderId, VideoMeta> = {
+  kling: {
+    name: '可灵',
+    models: ['kling-v2-6', 'kling-v2-5-turbo', 'kling-v1-6'],
+    defaultBase: 'https://api-beijing.klingai.com',
+    image2video: true,
+    hint: '按秒计费，5 秒约 1 元档；首帧图 + 动作描述效果最好',
+  },
+  qwen: {
+    name: '阿里云百炼',
+    models: ['wan2.5-i2v-preview', 'wan2.2-i2v-plus', 'wan2.1-i2v-turbo'],
+    defaultBase: 'https://dashscope.aliyuncs.com',
+    image2video: true,
+    hint: '与生图同一把百炼 Key；异步任务，通常 1–3 分钟出片',
+  },
+  doubao: {
+    name: '豆包 Seedance',
+    models: ['doubao-seedance-1-0-pro-250528', 'doubao-seedance-1-0-lite-i2v-250428'],
+    defaultBase: 'https://ark.cn-beijing.volces.com/api/v3',
+    image2video: true,
+    hint: '与生图同一把方舟 Key；模型名必须是你已开通的推理接入点或官方模型 ID',
+  },
+  minimax: {
+    name: 'MiniMax 海螺',
+    models: ['MiniMax-Hailuo-02', 'MiniMax-Hailuo-2.3', 'T2V-01'],
+    defaultBase: 'https://api.minimaxi.com/v1',
+    image2video: true,
+    hint: '按条计费；首帧图必传，成片 6 秒或 10 秒',
+  },
+}
+
+export interface VideoGenParams {
+  config: ApiConfig
+  provider: VideoProviderId
+  model?: string
+  prompt: string
+  /** 首帧图（data URL 或 http URL）；纯文生视频时留空 */
+  image?: string
+  duration?: number
+  ratio?: '16:9' | '9:16' | '1:1'
+  signal?: AbortSignal
+  onProgress?: (text: string) => void
+}
+
+export interface VideoResult {
+  url: string
+  taskId: string
+  provider: VideoProviderId
+  model: string
+}
+
+const trimSlash = (s: string) => (s || '').trim().replace(/\/+$/, '')
+const stripDataUrl = (s: string) => s.replace(/^data:[^;]+;base64,/, '')
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(t)
+      reject(new Error('已取消'))
+    }, { once: true })
+  })
+
+function providerCfg(config: ApiConfig, provider: VideoProviderId) {
+  const meta = VIDEO_META[provider]
+  const p = config.providers[provider]
+  const base = trimSlash(p?.baseUrl || '') || meta.defaultBase
+  const key = (p?.apiKey || '').trim()
+  if (!key) throw new Error(`先在「系统环境设置」里填 ${meta.name} 的 API Key（与生图共用那一份）`)
+  const model = (config.videoModel?.[provider]?.model || '').trim() || meta.models[0]
+  return { meta, base, key, model }
+}
+
+async function readJson(res: Response): Promise<any> {
+  const text = await res.text()
+  let json: any = null
+  try {
+    json = text ? JSON.parse(text) : null
+  } catch {
+    throw new Error(`响应不是完整 JSON（HTTP ${res.status}）：${text.slice(0, 160)}`)
+  }
+  if (!res.ok) {
+    const msg =
+      json?.error?.message ||
+      json?.message ||
+      json?.base_resp?.status_msg ||
+      json?.output?.message ||
+      text.slice(0, 200)
+    throw new Error(`HTTP ${res.status}：${msg}`)
+  }
+  return json
+}
+
+async function postJson(url: string, body: unknown, headers: Record<string, string>, config: ApiConfig, signal?: AbortSignal) {
+  const res = await smartFetch(
+    url,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+      signal,
+    },
+    config.useProxy,
+  )
+  return readJson(res)
+}
+
+async function getJson(url: string, headers: Record<string, string>, config: ApiConfig, signal?: AbortSignal) {
+  const res = await smartFetch(url, { method: 'GET', headers, signal }, config.useProxy)
+  return readJson(res)
+}
+
+/** 统一轮询：每 6 秒一次，最长 15 分钟 */
+async function poll(
+  fn: () => Promise<{ done: boolean; url?: string; error?: string; wait?: string }>,
+  onProgress?: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const started = Date.now()
+  for (let i = 0; i < 150; i++) {
+    if (signal?.aborted) throw new Error('已取消')
+    const r = await fn()
+    if (r.error) throw new Error(r.error)
+    if (r.done && r.url) return r.url
+    const sec = Math.round((Date.now() - started) / 1000)
+    onProgress?.(r.wait || `生成中… 已等待 ${sec} 秒`)
+    await sleep(6000, signal)
+  }
+  throw new Error('等待超时（15 分钟还没出片），到厂商控制台看任务状态')
+}
+
+/** 生成一段视频，返回成片 URL（厂商临时地址，建议立刻下载） */
+export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
+  const { config, provider, signal, onProgress } = p
+  const { meta, base, key, model } = providerCfg(config, provider)
+  const prompt = (p.prompt || '').trim() || '镜头缓缓推进，人物轻微呼吸与转头，画面稳定，光线自然'
+  const duration = p.duration || 5
+  const ratio = p.ratio || '16:9'
+  const image = p.image || ''
+  if (!image && !meta.image2video) throw new Error(`${meta.name} 需要首帧图`)
+
+  onProgress?.('已提交任务，等待厂商受理…')
+
+  if (provider === 'kling') {
+    const auth = await klingAuthHeader(key)
+    const path = image ? '/v1/videos/image2video' : '/v1/videos/text2video'
+    const body: Record<string, unknown> = {
+      model_name: model,
+      prompt,
+      duration: String(duration),
+      mode: 'std',
+      cfg_scale: 0.5,
+      aspect_ratio: ratio,
+    }
+    if (image) body.image = stripDataUrl(image).startsWith('http') ? image : stripDataUrl(image)
+    const sub = await postJson(`${base}${path}`, body, { Authorization: auth }, config, signal)
+    if (sub?.code !== 0 && sub?.code !== undefined) throw new Error(`可灵：${sub?.message || sub?.code}`)
+    const taskId = String(sub?.data?.task_id || '')
+    if (!taskId) throw new Error('可灵没返回 task_id，检查模型名是否已开通')
+    const url = await poll(async () => {
+      const j = await getJson(`${base}${path}/${taskId}`, { Authorization: auth }, config, signal)
+      const st = String(j?.data?.task_status || '')
+      if (st === 'succeed') return { done: true, url: j?.data?.task_result?.videos?.[0]?.url }
+      if (st === 'failed') return { done: false, error: `可灵生成失败：${j?.data?.task_status_msg || '未知原因'}` }
+      return { done: false, wait: st === 'submitted' ? '排队中…' : '生成中…' }
+    }, onProgress, signal)
+    return { url, taskId, provider, model }
+  }
+
+  if (provider === 'qwen') {
+    const origin = new URL(base).origin
+    const sub = await postJson(
+      `${origin}/api/v1/services/aigc/video-generation/video-synthesis`,
+      {
+        model,
+        input: { prompt, ...(image ? { img_url: image } : {}) },
+        parameters: { resolution: '720P', duration, prompt_extend: true, watermark: false },
+      },
+      { Authorization: `Bearer ${key}`, 'X-DashScope-Async': 'enable' },
+      config,
+      signal,
+    )
+    const taskId = String(sub?.output?.task_id || '')
+    if (!taskId) throw new Error(`百炼没返回 task_id：${sub?.message || JSON.stringify(sub).slice(0, 160)}`)
+    const url = await poll(async () => {
+      const j = await getJson(`${origin}/api/v1/tasks/${taskId}`, { Authorization: `Bearer ${key}` }, config, signal)
+      const st = String(j?.output?.task_status || '')
+      if (st === 'SUCCEEDED') return { done: true, url: j?.output?.video_url }
+      if (st === 'FAILED' || st === 'CANCELED' || st === 'UNKNOWN')
+        return { done: false, error: `百炼生成失败：${j?.output?.message || st}` }
+      return { done: false, wait: st === 'PENDING' ? '排队中…' : '生成中…' }
+    }, onProgress, signal)
+    return { url, taskId, provider, model }
+  }
+
+  if (provider === 'doubao') {
+    const content: any[] = [{ type: 'text', text: `${prompt}\n--ratio ${ratio} --duration ${duration}` }]
+    if (image) content.push({ type: 'image_url', image_url: { url: image } })
+    const sub = await postJson(`${base}/contents/generations/tasks`, { model, content }, { Authorization: `Bearer ${key}` }, config, signal)
+    const taskId = String(sub?.id || '')
+    if (!taskId) throw new Error(`方舟没返回任务 id：${sub?.error?.message || JSON.stringify(sub).slice(0, 160)}`)
+    const url = await poll(async () => {
+      const j = await getJson(`${base}/contents/generations/tasks/${taskId}`, { Authorization: `Bearer ${key}` }, config, signal)
+      const st = String(j?.status || '')
+      if (st === 'succeeded') return { done: true, url: j?.content?.video_url }
+      if (st === 'failed') return { done: false, error: `Seedance 失败：${j?.error?.message || '未知原因'}` }
+      return { done: false, wait: st === 'queued' ? '排队中…' : `生成中… ${j?.progress ?? ''}` }
+    }, onProgress, signal)
+    return { url, taskId, provider, model }
+  }
+
+  // minimax
+  const sub = await postJson(
+    `${base}/video_generation`,
+    {
+      model,
+      prompt,
+      duration: duration > 6 ? 10 : 6,
+      resolution: '1080P',
+      ...(image ? { first_frame_image: image } : {}),
+    },
+    { Authorization: `Bearer ${key}` },
+    config,
+    signal,
+  )
+  const baseResp = sub?.base_resp
+  const taskId = String(sub?.task_id || '')
+  if (!taskId) throw new Error(`海螺没返回 task_id：${baseResp?.status_msg || JSON.stringify(sub).slice(0, 160)}`)
+  const url = await poll(async () => {
+    const q = await getJson(`${base}/query/video_generation?task_id=${encodeURIComponent(taskId)}`, { Authorization: `Bearer ${key}` }, config, signal)
+    const st = String(q?.status || '')
+    if (st === 'Fail') return { done: false, error: `海螺生成失败：${q?.base_resp?.status_msg || '未知原因'}` }
+    if (st !== 'Success') return { done: false, wait: st === 'Queueing' ? '排队中…' : '生成中…' }
+    const fileId = String(q?.file_id || '')
+    if (!fileId) return { done: false, error: '海螺返回 Success 但没有 file_id' }
+    const f = await getJson(`${base}/files/retrieve?file_id=${encodeURIComponent(fileId)}`, { Authorization: `Bearer ${key}` }, config, signal)
+    const dl = String(f?.file?.download_url || '')
+    if (!dl) return { done: false, error: '海螺没给出下载地址' }
+    return { done: true, url: dl }
+  }, onProgress, signal)
+  return { url, taskId, provider, model }
+}
+
+/** 最近生成的视频（本地记录，最多 30 条） */
+export interface VideoRecord {
+  id: string
+  ts: number
+  url: string
+  provider: VideoProviderId
+  model: string
+  prompt: string
+  thumb?: string
+}
+
+const REC_KEY = 'aigen_video_records_v1'
+
+export function loadVideoRecords(): VideoRecord[] {
+  try {
+    const raw = localStorage.getItem(REC_KEY)
+    const arr = raw ? (JSON.parse(raw) as VideoRecord[]) : []
+    return Array.isArray(arr) ? arr.filter((r) => r && r.url) : []
+  } catch {
+    return []
+  }
+}
+
+export function addVideoRecord(rec: Omit<VideoRecord, 'id' | 'ts'>): VideoRecord[] {
+  const item: VideoRecord = { ...rec, id: `vid-${Date.now().toString(36)}`, ts: Date.now() }
+  const next = [item, ...loadVideoRecords()].slice(0, 30)
+  try {
+    localStorage.setItem(REC_KEY, JSON.stringify(next))
+  } catch {
+    /* 配额满就算了，不影响出片 */
+  }
+  return next
+}
+
+export function removeVideoRecord(id: string): VideoRecord[] {
+  const next = loadVideoRecords().filter((r) => r.id !== id)
+  try {
+    localStorage.setItem(REC_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+  return next
+}

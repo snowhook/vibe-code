@@ -189,6 +189,13 @@ const DEFAULT_API_CONFIG: ApiConfig = {
       model: 'gemini-3.8-flash',
     },
   },
+  videoModel: {
+    active: 'kling',
+    kling: { model: 'kling-v2-6' },
+    qwen: { model: 'wan2.5-i2v-preview' },
+    doubao: { model: 'doubao-seedance-1-0-pro-250528' },
+    minimax: { model: 'MiniMax-Hailuo-02' },
+  },
 }
 
 // v1 → v2：旧版默认的 Qwen 2.1 预设引用了本机通常不存在的模型，自动切换为 Qwen Image Edit 2509
@@ -302,6 +309,14 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
         ...obj.textModel?.google,
         model: migrateGoogleTextModel(obj.textModel?.google?.model),
       },
+    },
+    videoModel: {
+      ...DEFAULT_API_CONFIG.videoModel,
+      ...obj.videoModel,
+      kling: { ...DEFAULT_API_CONFIG.videoModel.kling, ...obj.videoModel?.kling },
+      qwen: { ...DEFAULT_API_CONFIG.videoModel.qwen, ...obj.videoModel?.qwen },
+      doubao: { ...DEFAULT_API_CONFIG.videoModel.doubao, ...obj.videoModel?.doubao },
+      minimax: { ...DEFAULT_API_CONFIG.videoModel.minimax, ...obj.videoModel?.minimax },
     },
   }
 }

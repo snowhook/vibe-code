@@ -650,7 +650,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([arr], { type: mime })
 }
 
-async function smartFetch(
+export async function smartFetch(
   targetUrl: string,
   init: RequestInit,
   useProxy: boolean
