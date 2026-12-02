@@ -13,6 +13,7 @@ import { loadMerged } from '@/lib/merged'
 import { referenceImageUrl } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
 import { VIDEO_META, VIDEO_PROVIDER_IDS, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
+import { compileCanvasScript, describeScript } from '@/lib/canvasScript'
 
 export const Route = createFileRoute('/canvas-studio')({
   staticData: { title: '综合画布合成台' },
@@ -206,6 +207,10 @@ function CanvasStudio() {
   const [vidProgress, setVidProgress] = useState('')
   const [vidResult, setVidResult] = useState<VideoResult | null>(null)
   const [vidRecords, setVidRecords] = useState<VideoRecord[]>(() => loadVideoRecords())
+  /** 「按画布编译」的结果说明：几镜、按什么顺序、几段全局设定 */
+  const [scriptHint, setScriptHint] = useState('')
+  /** 编译出的逐镜头说明（弹窗里给人核对用） */
+  const [scriptLines, setScriptLines] = useState<string[]>([])
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
@@ -517,8 +522,11 @@ function CanvasStudio() {
     return m
   }, [items])
 
-  /** 把当前画布合成成一张 canvas（导出与「生成视频」首帧共用） */
-  const composeCanvas = async (cap = 4096): Promise<HTMLCanvasElement> => {
+  /**
+   * 把画布合成成一张 canvas（导出与「生成视频」首帧共用）。
+   * frame 给了就只取这一块（视频首帧 = 第一镜的构图），否则取整张画布的外接框。
+   */
+  const composeCanvas = async (cap = 4096, frame?: { x: number; y: number; w: number; h: number }): Promise<HTMLCanvasElement> => {
     if (items.length === 0) throw new Error('画布还是空的，先从图库加素材')
     const corners = items.flatMap((it) => {
       const rad = (it.rot * Math.PI) / 180
@@ -527,11 +535,11 @@ function CanvasStudio() {
       return [[-it.w / 2, -it.h / 2], [it.w / 2, -it.h / 2], [-it.w / 2, it.h / 2], [it.w / 2, it.h / 2]]
         .map(([dx, dy]) => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)])
     })
-    const minX = Math.min(...corners.map((c) => c[0]))
-    const minY = Math.min(...corners.map((c) => c[1]))
-    const maxX = Math.max(...corners.map((c) => c[0]))
-    const maxY = Math.max(...corners.map((c) => c[1]))
-    const pad = 24
+    const minX = frame ? frame.x : Math.min(...corners.map((c) => c[0]))
+    const minY = frame ? frame.y : Math.min(...corners.map((c) => c[1]))
+    const maxX = frame ? frame.x + frame.w : Math.max(...corners.map((c) => c[0]))
+    const maxY = frame ? frame.y + frame.h : Math.max(...corners.map((c) => c[1]))
+    const pad = frame ? 0 : 24
     const W = Math.round(maxX - minX + pad * 2)
     const H = Math.round(maxY - minY + pad * 2)
     const ratio = Math.min(1, cap / Math.max(W, H))
@@ -621,6 +629,37 @@ function CanvasStudio() {
     }
   }
 
+  /** 把画布上的图 / 文字 / 箭头读成镜头序列，并写成一段提示词 */
+  const compileScript = useCallback(
+    (apply: boolean) => {
+      const s = compileCanvasScript(items, links)
+      setScriptHint(items.length ? describeScript(s) : '')
+      setScriptLines(
+        s.shots.map(
+          (v) => `第 ${v.order} 镜 · ${v.name}${v.desc ? `：${v.desc}` : ''}${v.via ? `（转场：${v.via}）` : ''}`,
+        ),
+      )
+      if (apply) setVidPrompt(s.prompt)
+      return s
+    },
+    [items, links],
+  )
+
+  /** 打开弹窗时自动读一次画布（提示词还空着才覆盖，改过的不动） */
+  useEffect(() => {
+    if (!vidOpen || items.length === 0) return
+    const s = compileCanvasScript(items, links)
+    setScriptHint(describeScript(s))
+    setScriptLines(
+      s.shots.map(
+        (v) => `第 ${v.order} 镜 · ${v.name}${v.desc ? `：${v.desc}` : ''}${v.via ? `（转场：${v.via}）` : ''}`,
+      ),
+    )
+    setVidPrompt((prev) => (prev.trim() ? prev : s.prompt))
+    // 只在打开弹窗那一刻读画布，之后用户怎么改画布都不覆盖输入框
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vidOpen])
+
   /** 用当前画布当首帧，调厂商视频模型生成一段视频 */
   const runVideo = async () => {
     if (items.length === 0) { toast.info('画布还是空的，先摆好素材再生成视频'); return }
@@ -628,7 +667,24 @@ function CanvasStudio() {
     setVidProgress('正在合成画布首帧…')
     setVidResult(null)
     try {
-      const canvas = await composeCanvas(1920)
+      // 多镜时首帧只取「第一镜」的构图（那张图 + 落在它框里的文字），否则用整张画布
+      const script = compileCanvasScript(items, links)
+      let frame: { x: number; y: number; w: number; h: number } | undefined
+      const host = script.shots.length > 1 ? items.find((i) => i.id === script.shots[0].id) : undefined
+      if (host) {
+        const inFrame = items.filter((i) => {
+          if (i.kind !== 'text') return false
+          const tx = i.x + i.w / 2
+          const ty = i.y + i.h / 2
+          return tx >= host.x && tx <= host.x + host.w && ty >= host.y && ty <= host.y + host.h
+        })
+        const x0 = Math.min(host.x, ...inFrame.map((i) => i.x)) - 8
+        const y0 = Math.min(host.y, ...inFrame.map((i) => i.y)) - 8
+        const x1 = Math.max(host.x + host.w, ...inFrame.map((i) => i.x + i.w)) + 8
+        const y1 = Math.max(host.y + host.h, ...inFrame.map((i) => i.y + i.h)) + 8
+        frame = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+      }
+      const canvas = await composeCanvas(1920, frame)
       const first = canvas.toDataURL('image/jpeg', 0.92)
       const res = await generateVideo({
         config: apiConfig,
@@ -930,7 +986,7 @@ function CanvasStudio() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><FilmIcon className="size-4" />按画布生成视频</DialogTitle>
             <DialogDescription>
-              把当前画布合成图当首帧，交给视频模型让它动起来。这里可以直接换厂商；具体用哪个视频模型在「系统环境设置 → 对应厂商卡 → 视频模型」里挑（模型 ID 可自己加/删），Key 与生图共用同一份。
+              把你在这个画布上摆的图、写的字、连的箭头读成一段镜头脚本：图 = 镜头主体，箭头方向 = 镜头先后，落在某张图里的文字 = 那一镜的描述，没有归属的文字 = 全局设定。点「按画布编译」随时重读，读出来的提示词可以再手改。厂商 Key 与生图共用同一份，具体视频模型在「系统环境设置 → 厂商卡 → 视频模型」里挑。
             </DialogDescription>
           </DialogHeader>
 
@@ -957,12 +1013,28 @@ function CanvasStudio() {
                 <span className="rounded-[1px] border border-border/60 px-1.5 py-0.5 font-mono">
                   {apiConfig.videoModel[apiConfig.videoModel.active]?.model || VIDEO_META[apiConfig.videoModel.active]?.models[0]}
                 </span>
-                <span className="text-muted-foreground">首帧 = 当前画布（{items.length} 块素材）</span>
+                <span className="text-muted-foreground">首帧 = {scriptLines.length > 1 ? '第一镜的构图' : '整张画布'}（{items.length} 块素材）</span>
+              </div>
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => {
+                    const s = compileScript(true)
+                    toast.success(`已按画布编译：${s.shots.length} 个镜头`)
+                  }}
+                >
+                  <TypeIcon className="size-3" />按画布编译
+                </Button>
+                <span className="text-muted-foreground">
+                  {scriptHint || '读画布上的图与文字：箭头方向 = 镜头先后，落在图里的文字 = 那个镜头的描述，没连也没落在图里的文字 = 全局设定'}
+                </span>
               </div>
               <textarea
                 value={vidPrompt}
                 onChange={(e) => setVidPrompt(e.target.value)}
-                rows={3}
+                rows={5}
                 placeholder="描述怎么动：镜头缓缓推进，人物轻轻转头微笑，头发与衣角随风微动，光线自然，画面稳定"
                 className="w-full resize-y rounded-[2px] border border-input bg-transparent px-2 py-1.5 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
@@ -983,6 +1055,16 @@ function CanvasStudio() {
                   </button>
                 ))}
               </div>
+              {scriptLines.length > 0 && (
+                <details className="mt-2 rounded-[2px] border border-border/60 bg-muted/30 px-2 py-1.5 text-[11px]">
+                  <summary className="cursor-pointer text-muted-foreground">画布读出来的镜头顺序（{scriptLines.length} 镜，点开核对）</summary>
+                  <ol className="mt-1 space-y-0.5">
+                    {scriptLines.map((line, i) => (
+                      <li key={`${i}-${line.slice(0, 12)}`} className="leading-snug text-foreground/80">{line}</li>
+                    ))}
+                  </ol>
+                </details>
+              )}
             </div>
             <div className="flex flex-col justify-end gap-2">
               <Button size="sm" className="h-8" disabled={vidBusy} onClick={() => void runVideo()}>
