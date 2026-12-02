@@ -214,16 +214,48 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
     const imagePart = image
       ? { bytesBase64Encoded: stripDataUrl(image), mimeType: image.match(/^data:(image\/[a-z+]+)/i)?.[1] || 'image/jpeg' }
       : undefined
-    const sub = await postJson(
-      `${gBase}/models/${encodeURIComponent(model)}:predictLongRunning`,
-      {
-        instances: [{ prompt, ...(imagePart ? { image: imagePart } : {}) }],
-        parameters: { aspectRatio: ratio, resolution: '720p', durationSeconds: duration, personGeneration: 'allow_adult' },
-      },
-      { 'x-goog-api-key': key },
-      config,
-      signal,
+    // 不同账号/地区可用的 Veo 型号不一样，404 就换下一个型号再试
+    const candidates = Array.from(
+      new Set([
+        model,
+        'veo-3.1-fast-generate-preview',
+        'veo-3.1-generate-preview',
+        'veo-3.0-fast-generate-001',
+        'veo-3.0-generate-001',
+        'veo-2.0-generate-001',
+      ].filter(Boolean)),
     )
+    let sub: any = null
+    let usedModel = model
+    const tried: string[] = []
+    for (const m of candidates) {
+      try {
+        sub = await postJson(
+          `${gBase}/models/${encodeURIComponent(m)}:predictLongRunning`,
+          {
+            instances: [{ prompt, ...(imagePart ? { image: imagePart } : {}) }],
+            parameters: { aspectRatio: ratio, resolution: '720p', durationSeconds: duration, personGeneration: 'allow_adult' },
+          },
+          { 'x-goog-api-key': key },
+          config,
+          signal,
+        )
+        usedModel = m
+        break
+      } catch (e) {
+        const msg = String((e as Error)?.message || e)
+        tried.push(`${m}: ${msg.slice(0, 80)}`)
+        if (/HTTP 40[04]|not found|NOT_FOUND/i.test(msg)) continue
+        throw e
+      }
+    }
+    if (!sub) {
+      throw new Error(
+        `Google 这个 Key 没有可用的视频模型（Veo）：${tried.join('；')}。` +
+          `Veo 需要在 Google AI Studio 单独开通并计费（免费 Key 一律 404 model not found）。` +
+          `可以先改用可灵 / 千问 / 豆包 / MiniMax 出视频。`,
+      )
+    }
     const opName = String(sub?.name || '')
     if (!opName) throw new Error(`Veo 没返回 operation：${sub?.error?.message || JSON.stringify(sub).slice(0, 160)}`)
     const rawUrl = await poll(async () => {
@@ -239,7 +271,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
     const url = /^https?:/.test(rawUrl) && !/[?&]key=/.test(rawUrl)
       ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`
       : rawUrl
-    return { url, taskId: opName, provider, model }
+    return { url, taskId: opName, provider, model: usedModel }
   }
 
   if (provider === 'kling') {
