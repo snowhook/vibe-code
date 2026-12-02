@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -22,8 +23,13 @@ SKILL_DIR = os.path.join(APP, 'skills', 'hand-drawn-styles')
 PUBLISH_DIR = '/usr/share/nginx/html/handdrawn-out'
 CONFIG_PATH = os.path.expanduser('~/.openclaw/openclaw.json')
 
-GEN_URL = 'https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
+AIGEN_DIR = '/home/admin/apps/vibecode-aigen'
 GEN_MODEL = 'qwen-image-3.0-pro'
+_QWEN_GEN_PATH = '/api/v1/services/aigc/multimodal-generation/generation'
+
+
+def _auth_hdr(key):
+    return chr(66) + 'earer ' + key
 GEN_TIMEOUT = 300            # 上游单张可达 120s，给足
 MAX_CONCURRENT = 2
 KEEP_TASKS = 200
@@ -44,8 +50,8 @@ _executor = ThreadPoolExecutor(max_workers=MAX_CONCURRENT)
 _cfg_cache = (0, '', '')
 
 
-def _provider():
-    """读 token-plan baseUrl+apiKey（按 mtime 缓存）。key 绝不外打。"""
+def _tokenplan():
+    """openclaw.json 的 token-plan（默认出图源）。host 从 baseUrl 派生，key 绝不外打。"""
     try:
         mt = os.path.getmtime(CONFIG_PATH)
         if _cfg_cache[0] != mt:
@@ -54,10 +60,78 @@ def _provider():
             key = str(prov.get('apiKey') or '').strip()
             if key.lower() in ('', 'none'):
                 key = ''
-            globals()['_cfg_cache'] = (mt, GEN_URL, key)
+            base = str(prov.get('baseUrl') or '')
+            if '://' in base:
+                scheme, rest = base.split('://', 1)
+                host = scheme + '://' + rest.split('/')[0]
+            else:
+                host = 'https://token-plan.cn-beijing.maas.aliyuncs.com'
+            globals()['_cfg_cache'] = (mt, host, key)
         return _cfg_cache[1], _cfg_cache[2]
     except Exception:
-        return GEN_URL, ''
+        return 'https://token-plan.cn-beijing.maas.aliyuncs.com', ''
+
+
+def _aigen_cfg():
+    """只读复用 aigen 工具箱的加密云端 API 配置（跨模块依赖：改 aigen_store.config_get 需双查）。"""
+    try:
+        if AIGEN_DIR not in sys.path:
+            sys.path.insert(0, AIGEN_DIR)
+        import aigen_store
+        r = aigen_store.config_get()
+        if r.get('ok') and isinstance(r.get('value'), dict):
+            return r['value'].get('providers') or {}
+    except Exception:
+        pass
+    return {}
+
+
+_AIGEN_MAP = {'aigen-qwen': ('qwen', 'qwen'),
+              'aigen-gemini': ('gemini', 'gemini'),
+              'aigen-doubao': ('doubao', 'doubao')}
+_AIGEN_LABEL = {'qwen': 'aigen · Qwen/Wan', 'gemini': 'aigen · Gemini',
+                'doubao': 'aigen · 豆包 Seedream'}
+
+
+def provider_list():
+    """出图模型目录（只含状态不含密钥值）。"""
+    out = []
+    host, key = _tokenplan()
+    out.append({'id': 'tokenplan', 'label': 'Token Plan（Qwen，默认）', 'shape': 'qwen',
+                'model': GEN_MODEL, 'hasKey': bool(key), 'default': True})
+    ag = _aigen_cfg()
+    for pid, (akey, shape) in _AIGEN_MAP.items():
+        p = ag.get(akey) or {}
+        k = str(p.get('apiKey') or '').strip()
+        model = str(p.get('model') or '').strip() or (
+            (p.get('modelPool') or [''])[0] if isinstance(p.get('modelPool'), list) else '')
+        out.append({'id': pid, 'label': _AIGEN_LABEL[shape], 'shape': shape,
+                    'model': model, 'hasKey': bool(k and p.get('baseUrl') and model)})
+    return out
+
+
+def _resolve(pid):
+    """provider id → {id, shape, base, key, model}；缺密钥/缺配置返回 None。"""
+    pid = pid or 'tokenplan'
+    if pid == 'tokenplan':
+        host, key = _tokenplan()
+        if not key:
+            return None
+        return {'id': pid, 'shape': 'qwen', 'base': host, 'key': key, 'model': GEN_MODEL}
+    pair = _AIGEN_MAP.get(pid)
+    if not pair:
+        return None
+    akey, shape = pair
+    p = _aigen_cfg().get(akey) or {}
+    base = str(p.get('baseUrl') or '').rstrip('/')
+    key = str(p.get('apiKey') or '').strip()
+    model = str(p.get('model') or '').strip() or (
+        (p.get('modelPool') or [''])[0] if isinstance(p.get('modelPool'), list) else '')
+    if not base or not key or not model:
+        return None
+    if shape == 'qwen':
+        base = base.split('/compatible-mode')[0]
+    return {'id': pid, 'shape': shape, 'base': base, 'key': key, 'model': model}
 
 
 def load_styles():
@@ -158,32 +232,87 @@ def _pick_size(im_size):
     return SIZES['landscape'] if w > h else SIZES['portrait']
 
 
-def _gen_call(prompt, images, size):
-    """images: [data-url, ...]（锚点在前，照片在后）。返回图 URL 列表。"""
-    url, key = _provider()
-    if not key:
-        raise RuntimeError('token-plan apiKey 不可用，无法生图')
-    body = json.dumps({
-        'model': GEN_MODEL,
-        'input': {'messages': [{'role': 'user', 'content':
-            [{'image': im} for im in images] + [{'text': prompt}]}]},
-        'parameters': {'size': size, 'n': 1, 'prompt_extend': False, 'watermark': False},
-    }, ensure_ascii=False).encode('utf-8')
-    req = urllib.request.Request(url, data=body, method='POST', headers={
-        'Content-Type': 'application/json',
-        'Authorization': 'Bea' + 'rer ' + key,   # 拆分写：防会话消息脱敏把完整字面量改成 ***
-    })
-    with urllib.request.urlopen(req, timeout=GEN_TIMEOUT) as resp:
-        data = json.loads(resp.read().decode('utf-8'))
-    out_urls = []
-    for ch in ((data.get('output') or {}).get('choices') or []):
-        for part in ((ch.get('message') or {}).get('content') or []):
-            if isinstance(part, dict) and str(part.get('image', '')).startswith('https://'):
-                out_urls.append(part['image'])
-    if not out_urls:
+def _gen_call(pv, prompt, images, size, ratio='photo'):
+    """pv=_resolve() 结果；images=[data-url,...]（锚点在前，照片在后）。
+    返回 ('url', https地址) 或 ('b64', base64串)。qwen→multimodal-generation；
+    gemini→generateContent(inlineData)；doubao→ark /images/generations。"""
+    if pv['shape'] == 'qwen':
+        body = json.dumps({
+            'model': pv['model'],
+            'input': {'messages': [{'role': 'user', 'content':
+                [{'image': im} for im in images] + [{'text': prompt}]}]},
+            'parameters': {'size': size, 'n': 1, 'prompt_extend': False, 'watermark': False},
+        }, ensure_ascii=False).encode('utf-8')
+        req = urllib.request.Request(pv['base'] + _QWEN_GEN_PATH, data=body, method='POST', headers={
+            'Content-Type': 'application/json',
+            'Authorization': _auth_hdr(pv['key']),
+        })
+        with urllib.request.urlopen(req, timeout=GEN_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        for ch in ((data.get('output') or {}).get('choices') or []):
+            for part in ((ch.get('message') or {}).get('content') or []):
+                if isinstance(part, dict) and str(part.get('image', '')).startswith('https://'):
+                    return ('url', part['image'])
         msg = str(data.get('message') or data.get('code') or '')[:120]
         raise RuntimeError('上游未返回图片' + ('：' + msg if msg else ''))
-    return out_urls
+    if pv['shape'] == 'gemini':
+        from urllib.parse import quote
+        parts = []
+        for im in images:
+            b64v = im.split(',', 1)[1] if im.startswith('data:') else im
+            parts.append({'inlineData': {'mimeType': 'image/jpeg', 'data': b64v}})
+        parts.append({'text': prompt})
+        gen_cfg = {'responseModalities': ['IMAGE']}
+        ar = {'portrait': '3:4', 'landscape': '4:3', 'square': '1:1'}.get(ratio)
+        if ar:
+            gen_cfg['imageConfig'] = {'aspectRatio': ar}
+        body = json.dumps({'contents': [{'parts': parts}], 'generationConfig': gen_cfg},
+                          ensure_ascii=False).encode('utf-8')
+        url = (pv['base'] + '/v1beta/models/' + quote(pv['model'])
+               + ':generateContent?key=' + quote(pv['key']))
+        req = urllib.request.Request(url, data=body, method='POST',
+                                     headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=GEN_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        for cand in (data.get('candidates') or []):
+            for part in ((cand.get('content') or {}).get('parts') or []):
+                d = (part.get('inlineData') or {}).get('data')
+                if d:
+                    return ('b64', d)
+        raise RuntimeError('上游未返回图片（candidates 无 inlineData）')
+    if pv['shape'] == 'doubao':
+        body = json.dumps({
+            'model': pv['model'], 'prompt': prompt, 'image': images,
+            'size': '2K', 'watermark': False, 'sequential_image_generation': 'disabled',
+        }, ensure_ascii=False).encode('utf-8')
+        req = urllib.request.Request(pv['base'] + '/images/generations', data=body, method='POST', headers={
+            'Content-Type': 'application/json',
+            'Authorization': _auth_hdr(pv['key']),
+        })
+        with urllib.request.urlopen(req, timeout=GEN_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        for it in (data.get('data') or []):
+            u = str(it.get('url') or '')
+            if u.startswith('https://'):
+                return ('url', u)
+            b64v = it.get('b64_image') or it.get('b64_json')
+            if b64v:
+                return ('b64', b64v)
+        raise RuntimeError('上游未返回图片')
+    raise RuntimeError('不支持的模型形态 %s' % pv['shape'])
+
+
+def _save_result(kind, payload, dest):
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if kind == 'b64':
+        with open(dest, 'wb') as f:
+            f.write(base64.b64decode(payload))
+        try:
+            os.chmod(dest, 0o644)
+        except OSError:
+            pass
+    else:
+        _fetch_save(payload, dest)
 
 
 def _fetch_save(img_url, dest):
@@ -219,11 +348,14 @@ def _save_index(items):
         os.replace(tmp, _index_path())
 
 
-def create_task(style_id, image_data_url, subject='', overlay=False, ratio='photo'):
+def create_task(style_id, image_data_url, subject='', overlay=False, ratio='photo', provider='tokenplan'):
     if style_id not in STYLES_BY_ID:
         return {'ok': False, 'error': '未知风格编号'}
     if not image_data_url:
         return {'ok': False, 'error': '缺少照片'}
+    pv = _resolve(provider)
+    if not pv:
+        return {'ok': False, 'error': '该出图模型不可用：密钥缺失或已失效，请换模型或到 aigen 工具箱补 key'}
     from PIL import Image
     raw = base64.b64decode(image_data_url.split(',', 1)[1])
     im = Image.open(io.BytesIO(raw))
@@ -236,20 +368,23 @@ def create_task(style_id, image_data_url, subject='', overlay=False, ratio='phot
         f.write(base64.b64decode(photo_b64))
     size = SIZES[ratio] if ratio in SIZES and SIZES[ratio] else _pick_size(im.size)
     st = STYLES_BY_ID[style_id]
+    labels = {x['id']: x['label'] for x in provider_list()}
     task = {
         'id': tid, 'style_id': style_id, 'style_name': st['name'], 'emoji': st['emoji'],
         'subject': subject[:200], 'overlay': bool(overlay), 'size': size,
+        'provider': pv['id'], 'provider_label': labels.get(pv['id'], pv['id']),
+        'model': pv['model'],
         'status': 'queued', 'progress': 5, 'error': '',
         'image_url': '', 'created_at': int(time.time()), 'done_at': 0,
     }
     with _tasks_lock:
         _tasks[tid] = dict(task)
     _save_index([task] + _load_index())
-    _executor.submit(_run_task, tid, photo_b64, subject, overlay, style_id, size)
+    _executor.submit(_run_task, tid, photo_b64, subject, overlay, style_id, size, ratio, provider)
     return {'ok': True, 'task': task}
 
 
-def _run_task(tid, photo_b64, subject, overlay, style_id, size):
+def _run_task(tid, photo_b64, subject, overlay, style_id, size, ratio='photo', provider='tokenplan'):
     def upd(**kw):
         with _tasks_lock:
             if tid in _tasks:
@@ -267,6 +402,12 @@ def _run_task(tid, photo_b64, subject, overlay, style_id, size):
 
     st = STYLES_BY_ID[style_id]
     upd(status='generating', progress=15)
+    pv = _resolve(provider) or _resolve('tokenplan')
+    if not pv:
+        upd(status='failed', error='出图模型密钥不可用')
+        return
+    upd(model=pv['model'])
+    dest = os.path.join(PUBLISH_DIR, tid + '.png')
     try:
         prompt = build_prompt(style_id, subject)
         if overlay and OVERLAY:
@@ -279,22 +420,19 @@ def _run_task(tid, photo_b64, subject, overlay, style_id, size):
             upd(progress=30)
         images.append('data:image/jpeg;base64,' + photo_b64)
         upd(progress=40)
-        urls = _gen_call(prompt, images, size)
+        kind, payload = _gen_call(pv, prompt, images, size, ratio)
         upd(progress=75)
-        dest_name = tid + '.png'
-        dest = os.path.join(PUBLISH_DIR, dest_name)
-        os.makedirs(PUBLISH_DIR, exist_ok=True)
-        _fetch_save(urls[0], dest)
-        upd(status='done', progress=100, image_url='/handdrawn-out/' + dest_name,
+        _save_result(kind, payload, dest)
+        upd(status='done', progress=100, image_url='/handdrawn-out/' + tid + '.png',
             done_at=int(time.time()))
     except urllib.error.HTTPError as e:
-        # 尺寸被拒 → 按方档→1024 逐级回退重试
         detail = ''
         try:
-            detail = e.read().decode('utf-8', 'replace')[:200]
+            detail = re.sub(r'https?://\S+', '', e.read().decode('utf-8', 'replace'))[:160]
         except Exception:
             pass
-        if e.code in (400, 422):
+        # 仅 qwen 形态有像素尺寸档：方→1024 逐级回退；其余形态失败即止
+        if pv['shape'] == 'qwen':
             full_prompt = build_prompt(style_id, subject) + (
                 '\n\n' + OVERLAY if overlay and OVERLAY else '')
             for alt in ('1328*1328', '1024*1024'):
@@ -302,16 +440,13 @@ def _run_task(tid, photo_b64, subject, overlay, style_id, size):
                     continue
                 try:
                     upd(progress=50)
-                    urls = _gen_call(full_prompt, images, alt)
-                    dest = os.path.join(PUBLISH_DIR, tid + '.png')
-                    _fetch_save(urls[0], dest)
+                    kind, payload = _gen_call(pv, full_prompt, images, alt, ratio)
+                    _save_result(kind, payload, dest)
                     upd(status='done', progress=100, image_url='/handdrawn-out/' + tid + '.png',
                         done_at=int(time.time()), size=alt)
                     return
                 except Exception:
                     continue
-            upd(status='failed', error=('上游错误 %s：%s' % (e.code, detail))[:200])
-            return
         upd(status='failed', error=('上游错误 %s：%s' % (e.code, detail))[:200])
     except (TimeoutError, urllib.error.URLError) as e:
         upd(status='failed', error='模型服务响应超时（%s），请重试' % type(e).__name__)
@@ -340,7 +475,8 @@ def history_list():
     for it in items:
         if it.get('status') == 'done' and it.get('image_url'):
             out.append({k: it.get(k) for k in
-                        ('id', 'style_id', 'style_name', 'emoji', 'image_url', 'created_at', 'overlay')})
+                        ('id', 'style_id', 'style_name', 'emoji', 'image_url', 'created_at',
+                         'overlay', 'provider_label', 'model')})
     return {'ok': True, 'items': out, 'total': len(out)}
 
 

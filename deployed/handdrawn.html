@@ -222,6 +222,12 @@ document.documentElement.setAttribute('data-theme',t||'dark')})();</script>
       <span>叠加实拍纸感增强层<small>让成品更像"用手机拍下的纸上真画"：纸纹、颜料结块、运笔方向都可见（附录 A 配方）</small></span>
     </label>
 
+    <label class="fl" for="providerSel">出图模型</label>
+    <select id="providerSel">
+      <option value="tokenplan">Token Plan（Qwen，默认）</option>
+    </select>
+    <div class="hintline" id="provHint" role="status">加载模型列表…</div>
+
     <button class="gen-btn" id="genBtn" onclick="generate()" disabled>🎨 选一张画风，开始绘制</button>
     <div class="hintline" id="genHint" role="status"></div>
   </section>
@@ -258,7 +264,27 @@ document.documentElement.setAttribute('data-theme',t||'dark')})();</script>
 </div>
 
 <script>
-var STYLES=[], curStyle=null, curDataUrl=null, curRatio='photo', pollTimer=null, elapsedTimer=null, elapsedT0=0;
+var STYLES=[], curStyle=null, curDataUrl=null, curRatio='photo', pollTimer=null, elapsedTimer=null, elapsedT0=0, curModel='';
+
+/* ── 出图模型目录（复用 aigen 工具箱配置，仅读状态不含密钥） ── */
+function loadProviders(){
+  fetch('/api/handdrawn/providers').then(function(r){return r.json()}).then(function(d){
+    if(!d.ok||!d.providers)return;
+    var sel=$('providerSel'); sel.innerHTML='';
+    var dead=0;
+    d.providers.forEach(function(p,i){
+      var o=document.createElement('option');
+      o.value=p.id;
+      o.textContent=p.label+(p.model?' · '+p.model:'')+(p.hasKey?'':'（未配置密钥）');
+      if(!p.hasKey){o.disabled=true;dead++}
+      if(i===0)o.selected=true;
+      sel.appendChild(o);
+    });
+    $('provHint').textContent=d.providers.length>1
+      ?'备选模型密钥复用 aigen 工具箱配置；调用报 401/超时说明该 key 已过期，去 aigen 更新后此处自动生效'
+      :'当前仅默认模型可用';
+  }).catch(function(){$('provHint').textContent='模型列表加载失败，将使用默认模型'});
+}
 var GROUPS={kid:['🧒','儿童童趣'],heal:['🌿','治愈插画'],ink:['🏔️','水墨东方'],doodle:['✏️','随性涂鸦'],craft:['✂️','手作质感']};
 
 /* ── 主题 ── */
@@ -377,8 +403,10 @@ function generate(){
   if(!curDataUrl||!curStyle){updateHint();return}
   var btn=$('genBtn');btn.disabled=true;btn.innerHTML='<span class="spin"></span> 排队中…';
   $('genHint').classList.remove('err');$('genHint').textContent='';
-  apiPost('/api/handdrawn/generate',{style_id:curStyle.id,image:curDataUrl,subject:$('subject').value.trim(),overlay:$('overlay').checked,ratio:curRatio}).then(function(d){
+  var pv=$('providerSel').value||'tokenplan';
+  apiPost('/api/handdrawn/generate',{style_id:curStyle.id,image:curDataUrl,subject:$('subject').value.trim(),overlay:$('overlay').checked,ratio:curRatio,provider:pv}).then(function(d){
     if(!d.ok){btn.disabled=false;btn.innerHTML='🎨 重新绘制';$('genHint').classList.add('err');$('genHint').textContent='发起失败：'+(d.error||'未知错误');return}
+    curModel=d.task.model||'';
     showProgress(d.task);startPoll(d.task.id);
   }).catch(function(){btn.disabled=false;btn.innerHTML='🎨 重新绘制';$('genHint').classList.add('err');$('genHint').textContent='网络请求失败'});
 }
@@ -406,7 +434,7 @@ function startPoll(tid){
       var t=d.task,bar=$('pbar'),stage=$('stage');
       if(bar)bar.style.width=(t.progress||5)+'%';
       if(t.status==='queued'&&stage)stage.innerHTML='排队中，前方任务完成后开始'+(elapsedTimer?'':'')+'<span class="elapsed" id="el"></span>';
-      if(t.status==='generating'&&stage)stage.innerHTML='🖌️ qwen-image 正在运笔（约需 1~2 分钟）…<span class="elapsed" id="el"></span>';
+      if(t.status==='generating'&&stage)stage.innerHTML='🖌️ '+esc(t.model||curModel||'qwen-image')+' 正在运笔（约需 1~2 分钟）…<span class="elapsed" id="el"></span>';
       if(t.status==='done'){stopPoll();stopElapsed();showResult(t);resetBtn();loadHistory()}
       else if(t.status==='failed'){stopPoll();stopElapsed();
         var el2=$('el');if(el2)el2.remove();
@@ -429,7 +457,7 @@ function showResult(t){
     +'<figure><img src="/api/handdrawn/photo?id='+encodeURIComponent(t.id)+'" alt="原照片"><figcaption>原图</figcaption></figure>'
     +'<figure><img src="'+t.image_url+'?t='+(t.done_at||Date.now())+'" alt="'+esc(t.style_name)+'风格手绘结果"><figcaption class="after">手绘</figcaption></figure>'
     +'</div>'
-    +'<div class="rmeta"><span>⏱ 用时 '+fmtDur(cost)+'</span><span>📐 '+esc(t.size||'')+'</span>'+(t.overlay?'<span>📄 纸感增强层</span>':'')+'</div>'
+    +'<div class="rmeta"><span>⏱ 用时 '+fmtDur(cost)+'</span><span>📐 '+esc(t.size||'')+'</span><span>🤖 '+esc(t.provider_label||'Token Plan')+'</span>'+(t.overlay?'<span>📄 纸感增强层</span>':'')+'</div>'
     +'<div class="racts"><a class="btn solid" href="'+t.image_url+'" download>⬇️ 下载 PNG</a>'
     +'<button class="btn" onclick="generate()">🔁 同风格再抽一张</button>'
     +'<button class="btn" onclick="scrollGallery()">🎨 换个画风</button></div>';
@@ -453,7 +481,7 @@ function delTask(tid){
 }
 
 window.addEventListener('beforeunload',stopPoll);
-loadStyles();loadHistory();
+loadStyles();loadProviders();loadHistory();
 </script>
 <!-- wb-auth-guard:start -->
 <script>

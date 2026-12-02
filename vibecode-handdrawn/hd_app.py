@@ -71,7 +71,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(hd_gen.create_task(
                     str(data.get('style_id', '')), data.get('image', ''),
                     str(data.get('subject', '') or ''), bool(data.get('overlay')),
-                    str(data.get('ratio', 'photo'))))
+                    str(data.get('ratio', 'photo')),
+                    str(data.get('provider') or 'tokenplan')))
 
             elif path == '/api/handdrawn/status':
                 data = json.loads(self._read_body())
@@ -110,6 +111,9 @@ class Handler(BaseHTTPRequestHandler):
                 {k: s[k] for k in ('id', 'name', 'blurb', 'cue', 'aliases', 'emoji',
                                     'group', 'sample')} | {'has_anchor': bool(s.get('anchor'))}
                 for s in hd_gen.STYLES]})
+            return
+        if route == '/api/handdrawn/providers':
+            self._send({'ok': True, 'providers': hd_gen.provider_list()})
             return
         if route == '/api/handdrawn/photo':
             # 原照片回看（对比图用）；id 限安全字符，防路径穿越
