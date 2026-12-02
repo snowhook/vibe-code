@@ -157,8 +157,10 @@ async function askVision(opts: {
   signal?: AbortSignal
   temperature?: number
   maxTokens?: number
+  /** 要求模型只吐 JSON（支持 OpenAI 兼容的 response_format） */
+  jsonMode?: boolean
 }): Promise<{ text: string; model: string; provider: string }> {
-  const { system, userText, image, config, signal, temperature = 0.3, maxTokens = 1000 } = opts
+  const { system, userText, image, config, signal, temperature = 0.3, maxTokens = 1000, jsonMode = false } = opts
   const targets = visionTargets(config)
   if (!targets.length) {
     throw new Error(
@@ -170,32 +172,39 @@ async function askVision(opts: {
     for (const model of t.models) {
       if (signal?.aborted) throw new Error('已取消')
       try {
-        const res = await smartFetch(
-          t.endpoint,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t.apiKey}` },
-            body: JSON.stringify({
-              model,
-              messages: [
-                { role: 'system', content: system },
-                {
-                  role: 'user',
-                  content: [
-                    { type: 'text', text: userText },
-                    { type: 'image_url', image_url: { url: image } },
-                  ],
-                },
-              ],
-              temperature,
-              max_tokens: maxTokens,
-            }),
-            signal,
-          },
-          // 读板一律走服务端代理：dashscope / gemini / openai 都在白名单里，
-          // 直连会被浏览器 CORS 拦成 "Failed to fetch"，与模型无关却看不出原因。
-          true,
-        )
+        const send = async (withJsonMode: boolean) => {
+          return await smartFetch(
+            t.endpoint,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t.apiKey}` },
+              body: JSON.stringify({
+                model,
+                messages: [
+                  { role: 'system', content: system },
+                  {
+                    role: 'user',
+                    content: [
+                      { type: 'text', text: userText },
+                      { type: 'image_url', image_url: { url: image } },
+                    ],
+                  },
+                ],
+                temperature,
+                max_tokens: maxTokens,
+                // Gemini / 百炼的 OpenAI 兼容层认这个字段，能强制只吐 JSON 对象
+                ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}),
+              }),
+              signal,
+            },
+            // 读板一律走服务端代理：dashscope / gemini / openai 都在白名单里，
+            // 直连会被浏览器 CORS 拦成 "Failed to fetch"，与模型无关却看不出原因。
+            true,
+          )
+        }
+        let res = await send(jsonMode)
+        // 少数兼容层不认 response_format → 同一个模型去掉它重试一次
+        if (!res.ok && jsonMode && res.status === 400) res = await send(false)
         if (!res.ok) {
           // 401/403 说明这家 Key 没有多模态权限 → 只跳过这家，继续试别家
           attempts.push(`${t.provider}/${model}: HTTP ${res.status}`)
@@ -234,18 +243,31 @@ export async function planBoardFromCanvas(opts: {
   signal?: AbortSignal
 }): Promise<{ plan: BoardPlan; model: string; raw: string }> {
   const { image, brief, config, signal } = opts
-  const { text, model } = await askVision({
-    system: PLAN_SYSTEM,
-    userText: `画布清单：\n${brief}\n\n请输出 JSON 计划。`,
-    image,
-    config,
-    signal,
-    temperature: 0.2,
-    maxTokens: 1200,
-  })
-  const plan = parsePlan(text)
-  if (!plan) throw new Error(`模型（${model}）没有按 JSON 输出计划，请再点一次或换个模型`)
-  return { plan, model, raw: text }
+  const base = `画布清单：\n${brief}\n\n请输出 JSON 计划。`
+  const strict =
+    '只输出一个 JSON 对象：第一个字符必须是 {，最后一个字符必须是 }；不要解释、不要 markdown 代码块、不要用中文全角引号。' +
+    '形状如 {"summary":"…","steps":[{"kind":"image","refs":["img1"],"prompt":"…"}]}'
+  let lastRaw = ''
+  let model = ''
+  for (const [i, userText] of [base, `${strict}\n\n${base}`].entries()) {
+    const out = await askVision({
+      system: PLAN_SYSTEM,
+      userText,
+      image,
+      config,
+      signal,
+      temperature: i === 0 ? 0.2 : 0,
+      // JSON 计划里有 4 段长提示词，1200 tokens 会被截断 → 直接给足
+      maxTokens: 3000,
+      jsonMode: true,
+    })
+    model = out.model
+    lastRaw = out.text
+    const plan = parsePlan(out.text)
+    if (plan) return { plan, model, raw: out.text }
+  }
+  const peek = lastRaw.slice(0, 160).replace(/\s+/g, ' ')
+  throw new Error(`模型（${model}）没按 JSON 出计划，返回开头是：「${peek}…」（可再点一次，或在「系统环境设置 → 文本模型」换一家）`)
 }
 
 /** 从模型输出里抠出 JSON 计划并做基本校验 */
@@ -260,14 +282,19 @@ export function parsePlan(raw: string): BoardPlan | null {
   } catch {
     return null
   }
-  const stepsIn = Array.isArray(obj?.steps) ? obj.steps : []
+  const stepsIn = Array.isArray(obj?.steps) ? obj.steps : Array.isArray(obj) ? obj : []
   const steps: BoardPlanStep[] = []
   for (const s of stepsIn) {
-    const kind = s?.kind === 'video' ? 'video' : 'image'
-    const refs = (Array.isArray(s?.refs) ? s.refs : []).map((r: any) => String(r)).filter(Boolean).slice(0, 3)
-    const prompt = String(s?.prompt || '').trim()
+    const rawKind = String(s?.kind || s?.type || '').toLowerCase()
+    const kind: 'image' | 'video' = rawKind.includes('video') ? 'video' : 'image'
+    const refsIn = s?.refs ?? s?.ref ?? s?.images ?? s?.inputs ?? []
+    const refs = (Array.isArray(refsIn) ? refsIn : [refsIn])
+      .map((r: any) => String(typeof r === 'object' && r ? (r.id ?? r.ref ?? '') : r))
+      .filter(Boolean)
+      .slice(0, 3)
+    const prompt = String(s?.prompt || s?.description || s?.text || '').trim()
     if (!prompt) continue
-    steps.push({ kind, refs, prompt, note: String(s?.note || '').trim() || undefined })
+    steps.push({ kind, refs, prompt, note: String(s?.note || s?.title || '').trim() || undefined })
     if (steps.length >= 4) break
   }
   if (!steps.length) return null
