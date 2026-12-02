@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { DownloadIcon, FilmIcon, FrameIcon, Link2Icon, PlusIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TypeIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
+import { DownloadIcon, EyeIcon, FilmIcon, FrameIcon, Link2Icon, PlusIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TypeIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,6 +14,7 @@ import { referenceImageUrl } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
 import { VIDEO_META, VIDEO_PROVIDER_IDS, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
 import { compileCanvasScene, describeScene } from '@/lib/canvasScript'
+import { readBoardToPrompt } from '@/lib/boardReader'
 
 export const Route = createFileRoute('/canvas-studio')({
   staticData: { title: '综合画布合成台' },
@@ -215,6 +216,9 @@ function CanvasStudio() {
   const [scriptHint, setScriptHint] = useState('')
   /** 编译出的逐镜头说明（弹窗里给人核对用） */
   const [scriptLines, setScriptLines] = useState<string[]>([])
+  /** 画板用途：ref = 只当参考（多模态读板 → 一句场景描述，首帧用主图）；frame = 直接当首帧 */
+  const [boardUse, setBoardUse] = useState<'ref' | 'frame'>('ref')
+  const [reading, setReading] = useState(false)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
@@ -636,10 +640,53 @@ function CanvasStudio() {
     }
   }
 
+  /** 参考模式用的首帧：画布上面积最大的那张图（含落在它框里的文字） */
+  const subjectFrame = () => {
+    const imgs = items.filter((i) => i.kind === 'image')
+    if (imgs.length === 0) return undefined
+    const host = [...imgs].sort((a, b) => b.w * b.h - a.w * a.h)[0]
+    const inFrame = items.filter((i) => {
+      if (i.kind !== 'text') return false
+      const tx = i.x + i.w / 2
+      const ty = i.y + i.h / 2
+      return tx >= host.x && tx <= host.x + host.w && ty >= host.y && ty <= host.y + host.h
+    })
+    const x0 = Math.min(host.x, ...inFrame.map((i) => i.x))
+    const y0 = Math.min(host.y, ...inFrame.map((i) => i.y))
+    const x1 = Math.max(host.x + host.w, ...inFrame.map((i) => i.x + i.w))
+    const y1 = Math.max(host.y + host.h, ...inFrame.map((i) => i.y + i.h))
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+  }
+
+  /** 让多模态模型读画板：板当参考，产出一段真实场景描述，写进提示词 */
+  const readBoard = async () => {
+    if (items.length === 0) { toast.info('画布还是空的'); return }
+    setReading(true)
+    try {
+      const c = await composeCanvas(1920)
+      const img = c.toDataURL('image/jpeg', 0.92)
+      const s = compileCanvasScene(items, links)
+      const brief = [
+        s.parts.length
+          ? `素材：${s.parts.map((p) => `${p.where}「${p.name}」${p.desc ? `（${p.desc}）` : ''}`).join('；')}`
+          : '',
+        s.relations.length ? `关系：${s.relations.map((r) => `「${r.from}」→「${r.to}」=${r.label}`).join('；')}` : '',
+        s.globals.length ? `整体设定：${s.globals.join('；')}` : '',
+      ].filter(Boolean).join('\n')
+      const out = await readBoardToPrompt({ image: img, brief: brief || '（用户只放了一张图，没有额外标注）', config: apiConfig })
+      setVidPrompt(out.text)
+      toast.success(`已读板（${out.model}）：提示词已换成一段真实场景描述，可再手改`)
+    } catch (e) {
+      toast.error(String((e as Error)?.message || e), { duration: 9000 })
+    } finally {
+      setReading(false)
+    }
+  }
+
   /** 预览真正要发给模型的首帧（整张画布的合成图） */
   const previewFrame = async () => {
     try {
-      const c = await composeCanvas(1920)
+      const c = await composeCanvas(1920, boardUse === 'ref' ? subjectFrame() : undefined)
       setFrameUrl(c.toDataURL('image/jpeg', 0.92))
     } catch (e) {
       toast.error(`合成首帧失败：${String((e as Error)?.message || e)}`)
@@ -687,7 +734,9 @@ function CanvasStudio() {
     setVidResult(null)
     try {
       // 首帧 = 整张画布（模型看到全部图与文字），提示词负责把版面与关系读给它听
-      const canvas = await composeCanvas(1920)
+      // 参考模式：首帧只用「主图」（面积最大的那张），画板其余素材交给提示词描述；
+      // 首帧模式：整张画布
+      const canvas = await composeCanvas(1920, boardUse === 'ref' ? subjectFrame() : undefined)
       if (missedImgs.length > 0) toast.info(`注意：${missedImgs.length} 张素材没画进首帧（跨域），模型看不到它们`)
       const first = canvas.toDataURL('image/jpeg', 0.92)
       const res = await generateVideo({
@@ -1018,12 +1067,41 @@ function CanvasStudio() {
                 <span className="rounded-[1px] border border-border/60 px-1.5 py-0.5 font-mono">
                   {apiConfig.videoModel[apiConfig.videoModel.active]?.model || VIDEO_META[apiConfig.videoModel.active]?.models[0]}
                 </span>
-                <span className="text-muted-foreground">首帧 = 整张画布（{items.length} 块素材都在画面里）</span>
+                <span className="text-muted-foreground">
+                  {boardUse === 'ref' ? '首帧 = 画布里面积最大的那张图（其余素材只作为参考读给模型）' : `首帧 = 整张画布（${items.length} 块素材都在画面里）`}
+                </span>
                 {missedImgs.length > 0 && (
                   <span className="text-red-600">有 {missedImgs.length} 张图没画进首帧：{missedImgs.join('、')}</span>
                 )}
               </div>
               <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-muted-foreground">画板用途</span>
+                {(
+                  [
+                    { k: 'ref' as const, t: '参考（AI 读板 → 真实场景）' },
+                    { k: 'frame' as const, t: '首帧（成片=画板版式）' },
+                  ]
+                ).map((m) => (
+                  <button
+                    key={m.k}
+                    type="button"
+                    onClick={() => setBoardUse(m.k)}
+                    className={`rounded-[1px] border px-1.5 py-0.5 ${boardUse === m.k ? 'border-foreground bg-foreground text-background' : 'border-border/60 hover:bg-muted'}`}
+                  >
+                    {m.t}
+                  </button>
+                ))}
+              </div>
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="h-6 px-2 text-[11px]"
+                  disabled={reading}
+                  onClick={() => void readBoard()}
+                >
+                  <EyeIcon className="size-3" />{reading ? '读板中…' : '让 AI 读板'}
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -1035,7 +1113,7 @@ function CanvasStudio() {
                     )
                   }}
                 >
-                  <TypeIcon className="size-3" />按画布编译
+                  <TypeIcon className="size-3" />硬拼清单
                 </Button>
                 <Button
                   size="sm"
