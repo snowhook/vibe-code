@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { DownloadIcon, FrameIcon, PlusIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
+import { DownloadIcon, FrameIcon, Link2Icon, PlusIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon, TypeIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ImageViewer } from '@/components/common/ImageViewer'
@@ -16,10 +16,14 @@ export const Route = createFileRoute('/canvas-studio')({
   component: CanvasStudio,
 })
 
-/** 画布上的一块素材（坐标是画布坐标系，与缩放无关） */
-interface CanvasItem {
+/** 画布上的一块元素：图片或文字框（坐标是画布坐标系，与缩放无关） */
+interface CanvasNode {
   id: string
+  kind: 'image' | 'text'
   url: string
+  text: string
+  fontSize: number
+  color: string
   label: string
   x: number
   y: number
@@ -29,8 +33,16 @@ interface CanvasItem {
   z: number
 }
 
+/** 元素之间的连接线（箭头） */
+interface CanvasLink {
+  id: string
+  from: string
+  to: string
+}
+
 interface BoardState {
-  items: CanvasItem[]
+  items: CanvasNode[]
+  links: CanvasLink[]
   pan: { x: number; y: number }
   zoom: number
 }
@@ -39,25 +51,52 @@ const STORE_KEY = 'aigen_canvas_board_v1'
 const MIN_ZOOM = 0.08
 const MAX_ZOOM = 4
 
-/** 素材来源：各图库统一成这个形状，供抽屉列表渲染 */
+/** 素材来源：各图库统一成这个形状，供抽屉列表渲染（thumb 用于列表，url 用于画布与导出） */
 interface SourceItem {
   key: string
   url: string
+  thumb: string
   label: string
   from: string
 }
 
-type SourceTab = 'gen' | 'scene' | 'asset' | 'gallery'
+type SourceTab = 'gen' | 'scene' | 'asset' | 'portrait' | 'costume' | 'pose' | 'expression'
 
 const TABS: { key: SourceTab; name: string; hint: string }[] = [
   { key: 'gen', name: '生成库', hint: '所有生成过的图（含已从工作区删掉的存档）' },
   { key: 'scene', name: '场景道具库', hint: '存盘的场景 / 道具合成图，按项目分组' },
   { key: 'asset', name: '人物资产库', hint: '角色锚点图（形象探索选定）' },
-  { key: 'gallery', name: '四库', hint: '人物 / 服饰 / 姿势 / 表情原生图库' },
+  { key: 'portrait', name: '人物原图', hint: '四库 · 人物（发型 / 面容参考）' },
+  { key: 'costume', name: '服饰', hint: '四库 · 服饰（服装参考）' },
+  { key: 'pose', name: '姿势', hint: '四库 · 姿势（动作参考）' },
+  { key: 'expression', name: '表情', hint: '四库 · 表情（情绪参考）' },
 ]
+
+const EMPTY_SOURCES: Record<SourceTab, SourceItem[] | null> = {
+  gen: null, scene: null, asset: null, portrait: null, costume: null, pose: null, expression: null,
+}
 
 function uid() {
   return `cv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+/** 老数据没有 kind / links，读盘时补齐 */
+function normalizeNode(raw: Partial<CanvasNode> & { url?: string }): CanvasNode {
+  return {
+    id: raw.id || uid(),
+    kind: raw.kind === 'text' ? 'text' : 'image',
+    url: raw.url || '',
+    text: raw.text || '',
+    fontSize: raw.fontSize || 28,
+    color: raw.color || '#1a1a1a',
+    label: raw.label || '',
+    x: raw.x ?? 0,
+    y: raw.y ?? 0,
+    w: raw.w ?? 320,
+    h: raw.h ?? 320,
+    rot: raw.rot ?? 0,
+    z: raw.z ?? 1,
+  }
 }
 
 function loadBoard(): BoardState {
@@ -66,12 +105,13 @@ function loadBoard(): BoardState {
     if (!raw) throw new Error('empty')
     const p = JSON.parse(raw) as Partial<BoardState>
     return {
-      items: Array.isArray(p.items) ? p.items : [],
+      items: Array.isArray(p.items) ? p.items.map((i) => normalizeNode(i as Partial<CanvasNode>)) : [],
+      links: Array.isArray(p.links) ? p.links.filter((l) => l && l.from && l.to) : [],
       pan: p.pan && typeof p.pan.x === 'number' ? p.pan : { x: 0, y: 0 },
       zoom: typeof p.zoom === 'number' ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, p.zoom)) : 1,
     }
   } catch {
-    return { items: [], pan: { x: 0, y: 0 }, zoom: 1 }
+    return { items: [], links: [], pan: { x: 0, y: 0 }, zoom: 1 }
   }
 }
 
@@ -85,12 +125,51 @@ function imageSize(url: string): Promise<{ w: number; h: number }> {
   })
 }
 
+function nodeCenter(n: CanvasNode) {
+  return { x: n.x + n.w / 2, y: n.y + n.h / 2 }
+}
+
+/** 从 a 的中心朝 b 的方向，落在 a 的矩形边框上的点 */
+function edgePoint(a: CanvasNode, b: CanvasNode) {
+  const c = nodeCenter(a)
+  const t = nodeCenter(b)
+  const dx = t.x - c.x
+  const dy = t.y - c.y
+  if (dx === 0 && dy === 0) return c
+  const sx = dx === 0 ? Number.POSITIVE_INFINITY : a.w / 2 / Math.abs(dx)
+  const sy = dy === 0 ? Number.POSITIVE_INFINITY : a.h / 2 / Math.abs(dy)
+  const s = Math.min(sx, sy)
+  return { x: c.x + dx * s, y: c.y + dy * s }
+}
+
+/** 按字符折行（导出文字框用，中文按字断行即可） */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const out: string[] = []
+  for (const para of text.split('\n')) {
+    if (!para) { out.push(''); continue }
+    let line = ''
+    for (const ch of para) {
+      const next = line + ch
+      if (ctx.measureText(next).width > maxWidth && line) {
+        out.push(line)
+        line = ch
+      } else {
+        line = next
+      }
+    }
+    if (line) out.push(line)
+  }
+  return out
+}
+
 function CanvasStudio() {
   const [board, setBoard] = useState<BoardState>(() => loadBoard())
   const [selected, setSelected] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [linking, setLinking] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [tab, setTab] = useState<SourceTab>('gen')
-  const [sources, setSources] = useState<Record<SourceTab, SourceItem[] | null>>({ gen: null, scene: null, asset: null, gallery: null })
+  const [sources, setSources] = useState<Record<SourceTab, SourceItem[] | null>>(EMPTY_SOURCES)
   const [loadingSrc, setLoadingSrc] = useState(false)
   const [previewUrl, setPreviewUrl] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -98,9 +177,10 @@ function CanvasStudio() {
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ mode: 'pan' | 'move' | 'resize'; id?: string; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null>(null)
 
-  const { items, pan, zoom } = board
+  const { items, links, pan, zoom } = board
   const patch = useCallback((next: Partial<BoardState>) => setBoard((b) => ({ ...b, ...next })), [])
-  const setItems = useCallback((fn: (prev: CanvasItem[]) => CanvasItem[]) => setBoard((b) => ({ ...b, items: fn(b.items) })), [])
+  const setItems = useCallback((fn: (prev: CanvasNode[]) => CanvasNode[]) => setBoard((b) => ({ ...b, items: fn(b.items) })), [])
+  const setLinks = useCallback((fn: (prev: CanvasLink[]) => CanvasLink[]) => setBoard((b) => ({ ...b, links: fn(b.links) })), [])
 
   // 自动存盘（切菜单 / 刷新都不丢）
   useEffect(() => {
@@ -118,21 +198,46 @@ function CanvasStudio() {
       let list: SourceItem[] = []
       if (key === 'gen') {
         const vault = await loadVault()
-        list = vault.map((g) => ({ key: `gen-${g.ts}-${g.image}`, url: referenceImageUrl(g.image), label: g.prompt || g.model || '生成图', from: '生成库' }))
+        list = vault.map((g) => ({
+          key: `gen-${g.ts}-${g.image}`,
+          url: referenceImageUrl(g.image),
+          thumb: referenceImageUrl(g.thumb || g.image),
+          label: g.prompt || g.model || '生成图',
+          from: '生成库',
+        }))
       } else if (key === 'scene') {
         const lib = await loadSceneLibrary()
-        list = lib.map((s) => ({ key: `scn-${s.id}`, url: referenceImageUrl(s.image), label: s.prop || s.prompt || '场景道具', from: s.project ? `场景道具库 · ${s.project}` : '场景道具库' }))
+        list = lib.map((s) => ({
+          key: `scn-${s.id}`,
+          url: referenceImageUrl(s.image),
+          thumb: referenceImageUrl(s.thumb || s.image),
+          label: s.prop || s.prompt || '场景道具',
+          from: s.project ? `场景道具库 · ${s.project}` : '场景道具库',
+        }))
       } else if (key === 'asset') {
         const chars = await loadCharacters()
         list = chars
           .filter((c) => c.cover)
-          .map((c) => ({ key: `chr-${c.id}`, url: referenceImageUrl(c.cover_thumb || c.cover || ''), label: c.name || '未命名角色', from: '人物资产库 · 锚点' }))
+          .map((c) => ({
+            key: `chr-${c.id}`,
+            url: referenceImageUrl(c.cover || ''),
+            thumb: referenceImageUrl(c.cover_thumb || c.cover || ''),
+            label: c.name || '未命名角色',
+            from: '人物资产库 · 锚点',
+          }))
       } else {
+        // 四库各成一栏，不再合并
         const merged = await loadMerged()
-        const kinds = [['portrait', '人物'], ['costume', '服饰'], ['pose', '姿势'], ['expression', '表情']] as const
-        list = kinds.flatMap(([k, name]) => merged.items[k]
+        const nameOf: Record<string, string> = { portrait: '人物', costume: '服饰', pose: '姿势', expression: '表情' }
+        list = merged.items[key]
           .filter((i) => !i.归档 && i.缩略图)
-          .map((i) => ({ key: `lib-${k}-${i.key}`, url: referenceImageUrl(i.缩略图), label: i.名称 || name, from: `四库 · ${name}` })))
+          .map((i) => ({
+            key: `lib-${key}-${i.key}`,
+            url: referenceImageUrl(i.原图 || i.缩略图),
+            thumb: referenceImageUrl(i.缩略图),
+            label: i.名称 || nameOf[key],
+            from: `四库 · ${nameOf[key]}`,
+          }))
       }
       setSources((s) => ({ ...s, [key]: list }))
     } catch (e) {
@@ -157,7 +262,10 @@ function CanvasStudio() {
     const iw = Math.round(w * scale)
     const ih = Math.round(h * scale)
     const z = Math.max(0, ...items.map((i) => i.z)) + 1
-    const it: CanvasItem = { id: uid(), url: src.url, label: src.label, x: cx - iw / 2, y: cy - ih / 2, w: iw, h: ih, rot: 0, z }
+    const it: CanvasNode = {
+      id: uid(), kind: 'image', url: src.url, text: '', fontSize: 28, color: '#1a1a1a',
+      label: src.label, x: cx - iw / 2, y: cy - ih / 2, w: iw, h: ih, rot: 0, z,
+    }
     // 轻微错位，连续添加不会完全叠在一起
     it.x += (items.length % 5) * 24
     it.y += (items.length % 5) * 18
@@ -165,6 +273,28 @@ function CanvasStudio() {
     setSelected(it.id)
     toast.success(`已加入画布：${src.label.slice(0, 18)}`)
   }, [items, pan, zoom, setItems])
+
+  /** 加一个文字框（就地可编辑） */
+  const addText = useCallback(() => {
+    const stage = stageRef.current
+    const rect = stage?.getBoundingClientRect()
+    const cx = rect ? (rect.width / 2 - pan.x) / zoom : 0
+    const cy = rect ? (rect.height / 2 - pan.y) / zoom : 0
+    const z = Math.max(0, ...items.map((i) => i.z)) + 1
+    const w = 360
+    const h = 96
+    const it: CanvasNode = {
+      id: uid(), kind: 'text', url: '', text: '双击改文字', fontSize: 28, color: '#1a1a1a',
+      label: '文字', x: cx - w / 2, y: cy - h / 2, w, h, rot: 0, z,
+    }
+    setItems((prev) => [...prev, it])
+    setSelected(it.id)
+    setEditing(it.id)
+  }, [items, pan, zoom, setItems])
+
+  const patchNode = useCallback((id: string, next: Partial<CanvasNode>) => {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...next } : i)))
+  }, [setItems])
 
   const zoomAt = useCallback((factor: number, cx?: number, cy?: number) => {
     setBoard((b) => {
@@ -191,26 +321,28 @@ function CanvasStudio() {
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomAt])
 
-  // Delete 删除选中
+  // Delete 删除选中 / Esc 取消
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!selected) return
+      if (e.key === 'Escape') { setSelected(null); setLinking(null); setEditing(null); return }
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (!selected) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         setItems((prev) => prev.filter((i) => i.id !== selected))
+        setLinks((prev) => prev.filter((l) => l.from !== selected && l.to !== selected))
         setSelected(null)
       }
-      if (e.key === 'Escape') setSelected(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selected, setItems])
+  }, [selected, setItems, setLinks])
 
   const onStagePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.button !== 1) return
     setSelected(null)
+    setLinking(null)
     dragRef.current = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y, ow: 0, oh: 0 }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
@@ -236,8 +368,20 @@ function CanvasStudio() {
 
   const endDrag = () => { dragRef.current = null }
 
-  const startMove = (e: React.PointerEvent, it: CanvasItem) => {
+  const startMove = (e: React.PointerEvent, it: CanvasNode) => {
     e.stopPropagation()
+    if (editing === it.id) return
+    // 连线模式：点第二个元素即完成一条箭头
+    if (linking && linking !== it.id) {
+      const dup = links.some((l) => l.from === linking && l.to === it.id)
+      if (!dup) {
+        setLinks((prev) => [...prev, { id: uid(), from: linking, to: it.id }])
+        toast.success('已连线')
+      }
+      setLinking(null)
+      setSelected(it.id)
+      return
+    }
     setSelected(it.id)
     setItems((prev) => {
       const top = Math.max(0, ...prev.map((i) => i.z))
@@ -247,7 +391,7 @@ function CanvasStudio() {
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
-  const startResize = (e: React.PointerEvent, it: CanvasItem) => {
+  const startResize = (e: React.PointerEvent, it: CanvasNode) => {
     e.stopPropagation()
     setSelected(it.id)
     dragRef.current = { mode: 'resize', id: it.id, sx: e.clientX, sy: e.clientY, ox: it.x, oy: it.y, ow: it.w, oh: it.h }
@@ -261,7 +405,13 @@ function CanvasStudio() {
     setItems((prev) => prev.map((i) => (i.id === selectedItem.id ? { ...i, [field]: (i[field] as number) + delta } : i)))
   }
 
-  /** 导出：按所有素材的包围盒合成一张 PNG */
+  const byId = useMemo(() => {
+    const m = new Map<string, CanvasNode>()
+    for (const it of items) m.set(it.id, it)
+    return m
+  }, [items])
+
+  /** 导出：按所有元素的包围盒合成一张 PNG（含文字与连接线） */
   const exportPng = async () => {
     if (items.length === 0) { toast.info('画布还是空的，先从图库加素材'); return }
     setExporting(true)
@@ -291,22 +441,60 @@ function CanvasStudio() {
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
       const ordered = [...items].sort((a, b) => a.z - b.z)
+
+      // 连接线先画，压在元素下面
+      ctx.scale(ratio, ratio)
+      ctx.translate(-minX + pad, -minY + pad)
+      ctx.strokeStyle = '#2f6fed'
+      ctx.fillStyle = '#2f6fed'
+      ctx.lineWidth = 3
+      for (const l of links) {
+        const a = byId.get(l.from)
+        const b = byId.get(l.to)
+        if (!a || !b) continue
+        const p1 = edgePoint(a, b)
+        const p2 = edgePoint(b, a)
+        ctx.beginPath()
+        ctx.moveTo(p1.x, p1.y)
+        ctx.lineTo(p2.x, p2.y)
+        ctx.stroke()
+        const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
+        const head = 14
+        ctx.beginPath()
+        ctx.moveTo(p2.x, p2.y)
+        ctx.lineTo(p2.x - head * Math.cos(ang - 0.4), p2.y - head * Math.sin(ang - 0.4))
+        ctx.lineTo(p2.x - head * Math.cos(ang + 0.4), p2.y - head * Math.sin(ang + 0.4))
+        ctx.closePath()
+        ctx.fill()
+      }
+
       for (const it of ordered) {
-        const img = await new Promise<HTMLImageElement | null>((resolve) => {
-          const im = new Image()
-          im.crossOrigin = 'anonymous'
-          im.onload = () => resolve(im)
-          im.onerror = () => resolve(null)
-          im.src = it.url
-        })
-        if (!img) continue
         ctx.save()
-        ctx.scale(ratio, ratio)
-        ctx.translate(it.x + it.w / 2 - minX + pad, it.y + it.h / 2 - minY + pad)
+        ctx.translate(it.x + it.w / 2, it.y + it.h / 2)
         ctx.rotate((it.rot * Math.PI) / 180)
-        ctx.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h)
+        if (it.kind === 'text') {
+          ctx.fillStyle = it.color
+          ctx.font = `${it.fontSize}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`
+          ctx.textBaseline = 'top'
+          const lines = wrapText(ctx, it.text, it.w)
+          const lh = it.fontSize * 1.35
+          lines.forEach((line, i) => {
+            if ((i + 1) * lh > it.h + it.fontSize) return
+            ctx.fillText(line, -it.w / 2, -it.h / 2 + i * lh)
+          })
+        } else {
+          const img = await new Promise<HTMLImageElement | null>((resolve) => {
+            const im = new Image()
+            im.crossOrigin = 'anonymous'
+            im.onload = () => resolve(im)
+            im.onerror = () => resolve(null)
+            im.src = it.url
+          })
+          if (img) ctx.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h)
+        }
         ctx.restore()
       }
+
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'))
       if (!blob) throw new Error('导出失败')
       const url = URL.createObjectURL(blob)
@@ -346,6 +534,20 @@ function CanvasStudio() {
       <div className="flex flex-wrap items-center gap-1.5 rounded-[2px] border border-border/50 bg-background/70 px-2 py-1.5">
         <span className="mr-1 flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-muted-foreground"><FrameIcon className="size-3.5" />CANVAS</span>
         <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => setPicking(true)}><PlusIcon className="size-3.5" />添加素材</Button>
+        <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={addText}><TypeIcon className="size-3.5" />加文字框</Button>
+        <Button
+          size="sm"
+          variant={linking ? 'default' : 'outline'}
+          className="h-7 px-2 text-[11px]"
+          disabled={!selectedItem}
+          title="先选起点的元素，再点「连线」，然后点终点的元素"
+          onClick={() => {
+            if (!selectedItem) return
+            if (linking) { setLinking(null); return }
+            setLinking(selectedItem.id)
+            toast.info('已选起点，再点另一个元素完成连线')
+          }}
+        ><Link2Icon className="size-3.5" />{linking ? '取消连线' : '连线'}</Button>
         <span className="mx-1 h-4 w-px bg-border" />
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => zoomAt(1 / 1.2)}><ZoomOutIcon className="size-3.5" /></Button>
         <span className="min-w-12 text-center font-mono text-[11px] text-muted-foreground">{Math.round(zoom * 100)}%</span>
@@ -357,15 +559,32 @@ function CanvasStudio() {
           <>
             <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => nudge('rot', -5)}><RotateCcwIcon className="size-3.5" />-5°</Button>
             <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => nudge('rot', 5)}><RotateCwIcon className="size-3.5" />+5°</Button>
-            <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => { setItems((p) => p.filter((i) => i.id !== selected)); setSelected(null) }}><Trash2Icon className="size-3.5" />删除</Button>
+            {selectedItem.kind === 'text' && (
+              <>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => patchNode(selectedItem.id, { fontSize: Math.max(10, selectedItem.fontSize - 4) })}>字小</Button>
+                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => patchNode(selectedItem.id, { fontSize: Math.min(200, selectedItem.fontSize + 4) })}>字大</Button>
+                <input
+                  type="color"
+                  value={selectedItem.color}
+                  onChange={(e) => patchNode(selectedItem.id, { color: e.target.value })}
+                  className="h-7 w-8 cursor-pointer rounded-[1px] border border-input bg-transparent"
+                  title="文字颜色"
+                />
+              </>
+            )}
+            <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => {
+              setItems((p) => p.filter((i) => i.id !== selected))
+              setLinks((p) => p.filter((l) => l.from !== selected && l.to !== selected))
+              setSelected(null)
+            }}><Trash2Icon className="size-3.5" />删除</Button>
           </>
         ) : (
-          <span className="text-[11px] text-muted-foreground">点选素材可旋转 / 删除 · 空白处拖动平移 · 滚轮缩放 · Delete 删除</span>
+          <span className="text-[11px] text-muted-foreground">点选元素可旋转 / 删除 · 文字框双击改字 · 空白处拖动平移 · 滚轮缩放 · Delete 删除</span>
         )}
         <span className="mx-1 h-4 w-px bg-border" />
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={exporting} onClick={() => void exportPng()}><DownloadIcon className="size-3.5" />{exporting ? '导出中…' : '导出合成图'}</Button>
-        <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => { if (window.confirm(`清空画布上 ${items.length} 块素材？（不可撤销）`)) { setItems(() => []); setSelected(null); } }}><Trash2Icon className="size-3.5" />清空画布</Button>
-        <span className="ml-auto font-mono text-[10px] text-muted-foreground">{items.length} 块素材</span>
+        <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => { if (window.confirm(`清空画布上 ${items.length} 块素材与 ${links.length} 条连线？（不可撤销）`)) { setItems(() => []); setLinks(() => []); setSelected(null); setEditing(null) } }}><Trash2Icon className="size-3.5" />清空画布</Button>
+        <span className="ml-auto font-mono text-[10px] text-muted-foreground">{items.length} 块素材 · {links.length} 条连线</span>
       </div>
 
       {/* 无限画布 */}
@@ -378,24 +597,77 @@ function CanvasStudio() {
         className="relative flex-1 cursor-grab overflow-hidden rounded-[2px] border border-border/60 bg-[radial-gradient(circle_at_1px_1px,rgba(120,120,120,0.28)_1px,transparent_0)] [background-size:22px_22px] active:cursor-grabbing"
       >
         <div className="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+          {/* 连接线：画在元素下面 */}
+          <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={1} height={1}>
+            <defs>
+              <marker id="cv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#2f6fed" />
+              </marker>
+            </defs>
+            {links.map((l) => {
+              const a = byId.get(l.from)
+              const b = byId.get(l.to)
+              if (!a || !b) return null
+              const p1 = edgePoint(a, b)
+              const p2 = edgePoint(b, a)
+              return (
+                <line
+                  key={l.id}
+                  x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
+                  stroke="#2f6fed" strokeWidth={3} markerEnd="url(#cv-arrow)"
+                  className="pointer-events-auto cursor-pointer"
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    if (window.confirm('删掉这条连线？')) setLinks((prev) => prev.filter((x) => x.id !== l.id))
+                  }}
+                />
+              )
+            })}
+          </svg>
+
           {items.map((it) => (
             <div
               key={it.id}
               onPointerDown={(e) => startMove(e, it)}
-              className={`absolute select-none ${selected === it.id ? 'ring-2 ring-primary' : 'ring-1 ring-border/50'}`}
+              onDoubleClick={() => { if (it.kind === 'text') { setSelected(it.id); setEditing(it.id) } }}
+              className={`absolute select-none ${selected === it.id ? 'ring-2 ring-primary' : 'ring-1 ring-border/50'} ${linking && linking !== it.id ? 'ring-2 ring-dashed ring-primary/70' : ''}`}
               style={{ left: it.x, top: it.y, width: it.w, height: it.h, zIndex: it.z, transform: `rotate(${it.rot}deg)` }}
             >
-              <img src={it.url} alt={it.label} draggable={false} className="pointer-events-none h-full w-full object-fill" />
+              {it.kind === 'text' ? (
+                editing === it.id ? (
+                  <textarea
+                    autoFocus
+                    value={it.text}
+                    onChange={(e) => patchNode(it.id, { text: e.target.value })}
+                    onBlur={() => setEditing(null)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="h-full w-full resize-none rounded-[2px] border border-primary/60 bg-white/95 p-1 leading-[1.35] outline-none"
+                    style={{ fontSize: it.fontSize, color: it.color }}
+                  />
+                ) : (
+                  <div
+                    className="h-full w-full overflow-hidden rounded-[2px] bg-white/70 p-1 leading-[1.35] whitespace-pre-wrap"
+                    style={{ fontSize: it.fontSize, color: it.color }}
+                  >{it.text}</div>
+                )
+              ) : (
+                <img src={it.url} alt={it.label} draggable={false} className="pointer-events-none h-full w-full object-fill" />
+              )}
               {selected === it.id && (
                 <>
                   <div onPointerDown={(e) => startResize(e, it)} className="absolute -right-1.5 -bottom-1.5 size-3 cursor-nwse-resize rounded-sm border border-white bg-primary" />
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => { setPreviewUrl(it.url) }}
-                    className="absolute -top-2.5 -left-2.5 rounded-sm bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground"
-                    title="看大图"
-                  >看</button>
+                  {it.kind === 'image' && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => { setPreviewUrl(it.url) }}
+                      className="absolute -top-2.5 -left-2.5 rounded-sm bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground"
+                      title="看大图"
+                    >看</button>
+                  )}
+                  {linking === it.id && (
+                    <span className="absolute -top-2.5 -right-2.5 rounded-sm bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground">起点</span>
+                  )}
                 </>
               )}
             </div>
@@ -405,7 +677,7 @@ function CanvasStudio() {
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
             <FrameIcon className="size-8 text-muted-foreground/60" />
             <p className="text-sm font-medium">这是一张无限画布</p>
-            <p className="max-w-md text-xs text-muted-foreground">点「添加素材」从生成库 / 场景道具库 / 人物资产库 / 四库取图；拖动移动、右下角改尺寸、空白处平移、滚轮缩放，摆好后导出合成图。画布自动存盘，切菜单不会丢。</p>
+            <p className="max-w-lg text-xs text-muted-foreground">点「添加素材」从生成库 / 场景道具库 / 人物资产库 / 四库取图，点「加文字框」写说明；选中元素后点「连线」再点另一个元素，就得到一条箭头。拖动移动、右下角改尺寸、空白处平移、滚轮缩放，摆好后导出合成图。画布自动存盘，切菜单不会丢。</p>
           </div>
         )}
       </div>
@@ -418,7 +690,7 @@ function CanvasStudio() {
               <h3 className="mr-auto text-sm font-semibold">从图库取素材</h3>
               <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setPicking(false)}><XIcon className="size-4" /></Button>
             </div>
-            <div className="flex flex-wrap gap-1 border-b border-border/60 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1 border-b border-border/60 px-3 py-2">
               {TABS.map((t) => (
                 <button key={t.key} type="button" onClick={() => setTab(t.key)}
                   className={`rounded-[1px] px-2.5 py-1 font-mono text-[11px] tracking-[0.04em] ${tab === t.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
@@ -437,7 +709,7 @@ function CanvasStudio() {
                   {tabItems.map((s) => (
                     <button key={s.key} type="button" onClick={() => void addItem(s)}
                       className="group overflow-hidden rounded-[1px] border border-border/50 text-left transition hover:-translate-y-0.5 hover:shadow-md">
-                      <img src={s.url} alt={s.label} loading="lazy" className="aspect-square w-full bg-muted object-cover" />
+                      <img src={s.thumb || s.url} alt={s.label} loading="lazy" decoding="async" className="aspect-square w-full bg-muted object-cover" />
                       <div className="p-1">
                         <div className="truncate text-[10px] font-medium">{s.label}</div>
                         <div className="truncate text-[9px] text-muted-foreground">{s.from}</div>
