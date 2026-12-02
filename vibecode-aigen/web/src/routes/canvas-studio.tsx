@@ -33,11 +33,12 @@ interface CanvasNode {
   z: number
 }
 
-/** 元素之间的连接线（箭头） */
+/** 元素之间的连接线（箭头）；label 可选，双击线可改 */
 interface CanvasLink {
   id: string
   from: string
   to: string
+  label?: string
 }
 
 interface BoardState {
@@ -142,6 +143,18 @@ function edgePoint(a: CanvasNode, b: CanvasNode) {
   return { x: c.x + dx * s, y: c.y + dy * s }
 }
 
+/** 从 a 的中心朝任意点，落在 a 边框上的点（拉临时线用） */
+function edgeToward(a: CanvasNode, p: { x: number; y: number }) {
+  const c = nodeCenter(a)
+  const dx = p.x - c.x
+  const dy = p.y - c.y
+  if (dx === 0 && dy === 0) return c
+  const sx = dx === 0 ? Number.POSITIVE_INFINITY : a.w / 2 / Math.abs(dx)
+  const sy = dy === 0 ? Number.POSITIVE_INFINITY : a.h / 2 / Math.abs(dy)
+  const s = Math.min(sx, sy)
+  return { x: c.x + dx * s, y: c.y + dy * s }
+}
+
 /** 按字符折行（导出文字框用，中文按字断行即可） */
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const out: string[] = []
@@ -166,7 +179,14 @@ function CanvasStudio() {
   const [board, setBoard] = useState<BoardState>(() => loadBoard())
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
-  const [linking, setLinking] = useState<string | null>(null)
+  /** 正在拉一条新连线：from = 起点元素，x/y = 指针的画布坐标 */
+  const [linking, setLinking] = useState<{ from: string; x: number; y: number } | null>(null)
+  /** 已选中的连线，可删可拖端点改接 */
+  const [linkSel, setLinkSel] = useState<string | null>(null)
+  /** 正在拖某条连线的端点（重接另一头） */
+  const [linkDrag, setLinkDrag] = useState<{ id: string; end: 'from' | 'to'; x: number; y: number } | null>(null)
+  /** 连线模式：打开后从任意元素拖到另一个元素即成一条箭头 */
+  const [linkMode, setLinkMode] = useState(false)
   const [picking, setPicking] = useState(false)
   const [tab, setTab] = useState<SourceTab>('gen')
   const [sources, setSources] = useState<Record<SourceTab, SourceItem[] | null>>(EMPTY_SOURCES)
@@ -324,9 +344,16 @@ function CanvasStudio() {
   // Delete 删除选中 / Esc 取消
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setSelected(null); setLinking(null); setEditing(null); return }
+      if (e.key === 'Escape') { setSelected(null); setLinking(null); setEditing(null); setLinkSel(null); setLinkDrag(null); return }
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      // 选中连线时，Delete 删线
+      if (linkSel && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault()
+        setLinks((prev) => prev.filter((l) => l.id !== linkSel))
+        setLinkSel(null)
+        return
+      }
       if (!selected) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
@@ -343,11 +370,23 @@ function CanvasStudio() {
     if (e.button !== 0 && e.button !== 1) return
     setSelected(null)
     setLinking(null)
+    setLinkSel(null)
     dragRef.current = { mode: 'pan', sx: e.clientX, sy: e.clientY, ox: pan.x, oy: pan.y, ow: 0, oh: 0 }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
+    // 正在拉新连线 / 拖某条线的端点：临时线跟着指针走
+    if (linking) {
+      const p = toCanvas(e.clientX, e.clientY)
+      setLinking({ ...linking, x: p.x, y: p.y })
+      return
+    }
+    if (linkDrag) {
+      const p = toCanvas(e.clientX, e.clientY)
+      setLinkDrag({ ...linkDrag, x: p.x, y: p.y })
+      return
+    }
     const d = dragRef.current
     if (!d) return
     const dx = e.clientX - d.sx
@@ -366,23 +405,77 @@ function CanvasStudio() {
     }
   }
 
-  const endDrag = () => { dragRef.current = null }
+  const endDrag = (e?: React.PointerEvent) => {
+    if (linking) {
+      const p = e ? toCanvas(e.clientX, e.clientY) : { x: linking.x, y: linking.y }
+      const target = nodeAt(p)
+      if (target && target.id !== linking.from) commitLink(linking.from, target.id)
+      setLinking(null)
+    }
+    if (linkDrag) {
+      const p = e ? toCanvas(e.clientX, e.clientY) : { x: linkDrag.x, y: linkDrag.y }
+      const target = nodeAt(p)
+      const l = links.find((x) => x.id === linkDrag.id)
+      if (target && l) {
+        const nextFrom = linkDrag.end === 'from' ? target.id : l.from
+        const nextTo = linkDrag.end === 'to' ? target.id : l.to
+        if (nextFrom !== nextTo) {
+          setLinks((prev) => prev.map((x) => (x.id === linkDrag.id ? { ...x, from: nextFrom, to: nextTo } : x)))
+          toast.success('连线已改接')
+        }
+      }
+      setLinkDrag(null)
+    }
+    dragRef.current = null
+  }
+
+  /** 客户端坐标 → 画布坐标 */
+  const toCanvas = useCallback((clientX: number, clientY: number) => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (!rect) return { x: 0, y: 0 }
+    return { x: (clientX - rect.left - pan.x) / zoom, y: (clientY - rect.top - pan.y) / zoom }
+  }, [pan, zoom])
+
+  /** 画布坐标落在哪个元素上（含旋转，后加的在上层优先） */
+  const nodeAt = useCallback((pt: { x: number; y: number }) => {
+    const ordered = [...items].sort((a, b) => b.z - a.z)
+    for (const it of ordered) {
+      const cx = it.x + it.w / 2
+      const cy = it.y + it.h / 2
+      const rad = (-it.rot * Math.PI) / 180
+      const dx = pt.x - cx
+      const dy = pt.y - cy
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad)
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad)
+      if (Math.abs(lx) <= it.w / 2 && Math.abs(ly) <= it.h / 2) return it
+    }
+    return null
+  }, [items])
+
+  /** 落一条线；两端相同或已存在则不重复 */
+  const commitLink = useCallback((from: string, to: string) => {
+    if (!from || !to || from === to) return false
+    if (links.some((l) => (l.from === from && l.to === to) || (l.from === to && l.to === from))) {
+      toast.info('这两块已经连过了')
+      return false
+    }
+    setLinks((prev) => [...prev, { id: uid(), from, to }])
+    toast.success('已连线')
+    return true
+  }, [links, setLinks])
 
   const startMove = (e: React.PointerEvent, it: CanvasNode) => {
     e.stopPropagation()
     if (editing === it.id) return
-    // 连线模式：点第二个元素即完成一条箭头
-    if (linking && linking !== it.id) {
-      const dup = links.some((l) => l.from === linking && l.to === it.id)
-      if (!dup) {
-        setLinks((prev) => [...prev, { id: uid(), from: linking, to: it.id }])
-        toast.success('已连线')
-      }
-      setLinking(null)
+    // 连线模式：从这块拖出去，松手落在哪块就连到哪块
+    if (linkMode) {
+      const p = toCanvas(e.clientX, e.clientY)
+      setLinking({ from: it.id, x: p.x, y: p.y })
       setSelected(it.id)
       return
     }
     setSelected(it.id)
+    setLinkSel(null)
     setItems((prev) => {
       const top = Math.max(0, ...prev.map((i) => i.z))
       return prev.map((i) => (i.id === it.id && i.z < top ? { ...i, z: top + 1 } : i))
@@ -537,17 +630,17 @@ function CanvasStudio() {
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={addText}><TypeIcon className="size-3.5" />加文字框</Button>
         <Button
           size="sm"
-          variant={linking ? 'default' : 'outline'}
+          variant={linkMode ? 'default' : 'outline'}
           className="h-7 px-2 text-[11px]"
-          disabled={!selectedItem}
-          title="先选起点的元素，再点「连线」，然后点终点的元素"
-          onClick={() => {
-            if (!selectedItem) return
-            if (linking) { setLinking(null); return }
-            setLinking(selectedItem.id)
-            toast.info('已选起点，再点另一个元素完成连线')
-          }}
-        ><Link2Icon className="size-3.5" />{linking ? '取消连线' : '连线'}</Button>
+          title="打开后，从任意一块拖到另一块即可连线；也可以在任意一块上按住右边缘的小圆点拖出去"
+          onClick={() => { setLinkMode((v) => !v); setLinking(null) }}
+        ><Link2Icon className="size-3.5" />{linkMode ? '连线中…' : '连线'}</Button>
+        {linkSel && (
+          <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => {
+            if (linkSel) setLinks((prev) => prev.filter((l) => l.id !== linkSel))
+            setLinkSel(null)
+          }}><Trash2Icon className="size-3.5" />删线</Button>
+        )}
         <span className="mx-1 h-4 w-px bg-border" />
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => zoomAt(1 / 1.2)}><ZoomOutIcon className="size-3.5" /></Button>
         <span className="min-w-12 text-center font-mono text-[11px] text-muted-foreground">{Math.round(zoom * 100)}%</span>
@@ -579,7 +672,7 @@ function CanvasStudio() {
             }}><Trash2Icon className="size-3.5" />删除</Button>
           </>
         ) : (
-          <span className="text-[11px] text-muted-foreground">点选元素可旋转 / 删除 · 文字框双击改字 · 空白处拖动平移 · 滚轮缩放 · Delete 删除</span>
+          <span className="text-[11px] text-muted-foreground">点选元素可旋转 / 删除 · 文字框双击改字 · 连线：选中元素后按住右侧蓝点拖到另一块，或开「连线」直接拖 · 点线可选中（拖两端改接、双击加说明、Delete 删）· 空白处拖动平移 · 滚轮缩放</span>
         )}
         <span className="mx-1 h-4 w-px bg-border" />
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={exporting} onClick={() => void exportPng()}><DownloadIcon className="size-3.5" />{exporting ? '导出中…' : '导出合成图'}</Button>
@@ -610,19 +703,62 @@ function CanvasStudio() {
               if (!a || !b) return null
               const p1 = edgePoint(a, b)
               const p2 = edgePoint(b, a)
+              const on = linkSel === l.id
+              const mx = (p1.x + p2.x) / 2
+              const my = (p1.y + p2.y) / 2
               return (
-                <line
-                  key={l.id}
-                  x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
-                  stroke="#2f6fed" strokeWidth={3} markerEnd="url(#cv-arrow)"
-                  className="pointer-events-auto cursor-pointer"
-                  onPointerDown={(e) => {
-                    e.stopPropagation()
-                    if (window.confirm('删掉这条连线？')) setLinks((prev) => prev.filter((x) => x.id !== l.id))
-                  }}
-                />
+                <g key={l.id}>
+                  <line
+                    x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
+                    stroke={on ? '#1d4ed8' : '#2f6fed'} strokeWidth={on ? 4 : 3} markerEnd="url(#cv-arrow)"
+                    className="pointer-events-auto cursor-pointer"
+                    onPointerDown={(e) => { e.stopPropagation(); setSelected(null); setLinkSel(l.id) }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation()
+                      const next = window.prompt('给这条连线加个说明（留空则删除）', l.label || '')
+                      if (next === null) return
+                      setLinks((prev) => prev.map((x) => (x.id === l.id ? { ...x, label: next.trim() } : x)))
+                    }}
+                  />
+                  {on && (
+                    <>
+                      <circle cx={p1.x} cy={p1.y} r={6} fill="#1d4ed8" stroke="#fff" strokeWidth={2}
+                        className="pointer-events-auto cursor-move"
+                        onPointerDown={(e) => { e.stopPropagation(); const p = toCanvas(e.clientX, e.clientY); setLinkDrag({ id: l.id, end: 'from', x: p.x, y: p.y }) }}
+                      />
+                      <circle cx={p2.x} cy={p2.y} r={6} fill="#1d4ed8" stroke="#fff" strokeWidth={2}
+                        className="pointer-events-auto cursor-move"
+                        onPointerDown={(e) => { e.stopPropagation(); const p = toCanvas(e.clientX, e.clientY); setLinkDrag({ id: l.id, end: 'to', x: p.x, y: p.y }) }}
+                      />
+                    </>
+                  )}
+                  {l.label ? (
+                    <text x={mx} y={my - 6} textAnchor="middle" fontSize={14} fill="#1d4ed8"
+                      className="pointer-events-none select-none" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 4 }}>
+                      {l.label}
+                    </text>
+                  ) : null}
+                </g>
               )
             })}
+            {/* 正在拉的临时连线 */}
+            {linking && byId.get(linking.from) && (() => {
+              const a = byId.get(linking.from)!
+              const p1 = edgeToward(a, { x: linking.x, y: linking.y })
+              return (
+                <line x1={p1.x} y1={p1.y} x2={linking.x} y2={linking.y}
+                  stroke="#2f6fed" strokeWidth={2.5} strokeDasharray="7 5" markerEnd="url(#cv-arrow)" />
+              )
+            })()}
+            {linkDrag && (() => {
+              const l = links.find((x) => x.id === linkDrag.id)
+              if (!l) return null
+              const a = byId.get(l.from)
+              const b = byId.get(l.to)
+              const p = { x: linkDrag.x, y: linkDrag.y }
+              const from = linkDrag.end === 'from' ? (b ? edgeToward(b, p) : p) : (a ? edgeToward(a, p) : p)
+              return <line x1={from.x} y1={from.y} x2={p.x} y2={p.y} stroke="#1d4ed8" strokeWidth={2.5} strokeDasharray="7 5" />
+            })()}
           </svg>
 
           {items.map((it) => (
@@ -630,7 +766,7 @@ function CanvasStudio() {
               key={it.id}
               onPointerDown={(e) => startMove(e, it)}
               onDoubleClick={() => { if (it.kind === 'text') { setSelected(it.id); setEditing(it.id) } }}
-              className={`absolute select-none ${selected === it.id ? 'ring-2 ring-primary' : 'ring-1 ring-border/50'} ${linking && linking !== it.id ? 'ring-2 ring-dashed ring-primary/70' : ''}`}
+              className={`group absolute select-none ${selected === it.id ? 'ring-2 ring-primary' : 'ring-1 ring-border/50'} ${linkMode ? 'cursor-crosshair' : ''} ${linking?.from === it.id ? 'ring-2 ring-primary/70' : ''}`}
               style={{ left: it.x, top: it.y, width: it.w, height: it.h, zIndex: it.z, transform: `rotate(${it.rot}deg)` }}
             >
               {it.kind === 'text' ? (
@@ -665,7 +801,17 @@ function CanvasStudio() {
                       title="看大图"
                     >看</button>
                   )}
-                  {linking === it.id && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      const p = toCanvas(e.clientX, e.clientY)
+                      setLinking({ from: it.id, x: p.x, y: p.y })
+                    }}
+                    className="absolute top-1/2 -right-2.5 size-4 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-white bg-[#2f6fed] shadow"
+                    title="从这里拖到另一块即可连线"
+                  />
+                  {linking?.from === it.id && (
                     <span className="absolute -top-2.5 -right-2.5 rounded-sm bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground">起点</span>
                   )}
                 </>
