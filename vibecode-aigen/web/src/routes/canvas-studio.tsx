@@ -64,7 +64,7 @@ interface SourceItem {
 type SourceTab = 'gen' | 'scene' | 'asset' | 'portrait' | 'costume' | 'pose' | 'expression'
 
 const TABS: { key: SourceTab; name: string; hint: string }[] = [
-  { key: 'gen', name: '生成库', hint: '所有生成过的图（含已从工作区删掉的存档）' },
+  { key: 'gen', name: '生成记录', hint: '所有生成过的图（含已从工作区删掉的存档）' },
   { key: 'scene', name: '场景道具库', hint: '存盘的场景 / 道具合成图，按项目分组' },
   { key: 'asset', name: '人物资产库', hint: '角色锚点图（形象探索选定）' },
   { key: 'portrait', name: '人物原图', hint: '四库 · 人物（发型 / 面容参考）' },
@@ -223,7 +223,7 @@ function CanvasStudio() {
           url: referenceImageUrl(g.image),
           thumb: referenceImageUrl(g.thumb || g.image),
           label: g.prompt || g.model || '生成图',
-          from: '生成库',
+          from: '生成记录',
         }))
       } else if (key === 'scene') {
         const lib = await loadSceneLibrary()
@@ -823,7 +823,7 @@ function CanvasStudio() {
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
             <FrameIcon className="size-8 text-muted-foreground/60" />
             <p className="text-sm font-medium">这是一张无限画布</p>
-            <p className="max-w-lg text-xs text-muted-foreground">点「添加素材」从生成库 / 场景道具库 / 人物资产库 / 四库取图，点「加文字框」写说明；选中元素后点「连线」再点另一个元素，就得到一条箭头。拖动移动、右下角改尺寸、空白处平移、滚轮缩放，摆好后导出合成图。画布自动存盘，切菜单不会丢。</p>
+            <p className="max-w-lg text-xs text-muted-foreground">点「添加素材」从生成记录 / 场景道具库 / 人物资产库 / 四库取图，点「加文字框」写说明；选中元素后拖右侧蓝点到另一块，或开「连线」直接拖，就得到一条箭头。拖动移动、右下角改尺寸、空白处平移、滚轮缩放，摆好后导出合成图。画布自动存盘，切菜单不会丢。</p>
           </div>
         )}
       </div>

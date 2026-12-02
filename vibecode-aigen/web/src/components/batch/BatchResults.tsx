@@ -73,7 +73,7 @@ export function BatchResults({ results, running, progress, onClear }: {
     setSaved((prev) => new Set([...prev, ...okIds]))
     setSelected((prev) => { const n = new Set(prev); okIds.forEach((id) => n.delete(id)); return n })
     setSaving(false)
-    if (okIds.length === targets.length) toast.success(`已存入生成库 ${okIds.length} 张`)
+    if (okIds.length === targets.length) toast.success(`已存入图片生成记录 ${okIds.length} 张`)
     else toast.warning(`存入 ${okIds.length}/${targets.length} 张（部分网络失败）`)
   }
 
@@ -89,7 +89,7 @@ export function BatchResults({ results, running, progress, onClear }: {
           <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!selectable.length} onClick={selectAll}>全选</Button>
           <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!selCount} onClick={clearSel}>清空选择</Button>
           <Button size="sm" className="h-7 px-2 text-[11px]" disabled={!selCount || saving} onClick={() => void saveSelected()}>
-            {saving ? <LoaderIcon className="size-3 animate-spin" /> : <CheckIcon className="size-3" />} 存入生成库（{selCount}）
+            {saving ? <LoaderIcon className="size-3 animate-spin" /> : <CheckIcon className="size-3" />} 存入图片生成记录（{selCount}）
           </Button>
           <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={running} onClick={() => { onClear(); setSelected(new Set()); setSaved(new Set()) }}>
             <Trash2Icon className="size-3" /> 清空

@@ -10,7 +10,7 @@ import { ModelCompare } from '@/components/batch/ModelCompare'
 import { MultiPrompt } from '@/components/batch/MultiPrompt'
 
 export const Route = createFileRoute('/batch-studio')({
-  staticData: { title: 'AI图片批量生成' },
+  staticData: { title: 'AI图批量生成台' },
   component: BatchStudio,
 })
 
@@ -32,8 +32,8 @@ function BatchStudio() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="AI图片批量生成"
-        description="多模型对比 / 多提示词连续，小并发批量出图；结果先展示，手动勾选后才存入生成库。"
+        title="AI图批量生成台"
+        description="多模型对比 / 多提示词连续，小并发批量出图；结果先展示，手动勾选后才存入图片生成记录。"
         actions={
           <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={clearAll} title="清空两个子模块的全部图片、提示词与勾选">
             <EraserIcon className="size-3.5" />

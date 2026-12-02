@@ -20,7 +20,7 @@ export function DrawPickerDialog({ open, images, errors, onPick, onClose }: {
       <DialogContent className="max-w-5xl sm:max-w-5xl">
         <DialogHeader><DialogTitle className="text-sm">抽卡完成 · 挑一张作为当前结果</DialogTitle></DialogHeader>
         <p className="text-xs text-muted-foreground">
-          {images.length} 张成功{errors.length ? `，${errors.length} 张失败` : ''}。这些图均已存入生成库，选中的这张会成为当前生成结果。
+          {images.length} 张成功{errors.length ? `，${errors.length} 张失败` : ''}。这些图均已存入图片生成记录，选中的这张会成为当前生成结果。
         </p>
         <div className={cn('grid gap-3', images.length > 1 ? 'grid-cols-3' : 'grid-cols-1')}>
           {images.map((im, i) => (

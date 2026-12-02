@@ -215,7 +215,7 @@ function VaultShowcase() {
             </Button>
           )}
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/gen-vault">进入生成库<ArrowRightIcon className="size-3.5" /></Link>
+            <Link to="/gen-vault">进入图片生成记录<ArrowRightIcon className="size-3.5" /></Link>
           </Button>
         </div>
       </div>
@@ -242,7 +242,7 @@ function VaultShowcase() {
               <img src={open.image} alt="" className="max-h-[78dvh] w-full rounded-[2px] bg-muted object-contain" />
               <p className="line-clamp-4 whitespace-pre-wrap break-all text-xs leading-relaxed text-muted-foreground">{open.prompt}</p>
               <div className="flex justify-end gap-2">
-                <Button size="sm" variant="outline" asChild><Link to="/gen-vault">去生成库</Link></Button>
+                <Button size="sm" variant="outline" asChild><Link to="/gen-vault">去生成记录</Link></Button>
                 <Button size="sm" variant="outline" onClick={() => setOpen(null)}><XIcon className="size-3.5" /> 关闭</Button>
               </div>
             </>

@@ -247,7 +247,7 @@ export function CustomStudio({ fixedMode }: { fixedMode: 'free' | 'structured' }
         finishTask(taskKey, { status: 'done', imageUrl: images[0].imageUrl, modelUsed: images[0].modelUsed, promptUsed: withNeg })
         rememberModel(pid, images[0].modelUsed || curModel)
         setDraw({ images, errors, prompt: withNeg, values: vals })
-        toast.success(`抽卡完成：${images.length}/3 张，点击挑选（均已存入生成库）`)
+        toast.success(`抽卡完成：${images.length}/3 张，点击挑选（均已存入图片生成记录）`)
       } catch (e) { finishTask(taskKey, { status: 'error', error: String((e as Error)?.message || e) }) }
       return
     }
@@ -258,7 +258,7 @@ export function CustomStudio({ fixedMode }: { fixedMode: 'free' | 'structured' }
       rememberModel(pid, r.modelUsed || curModel)
       toast.success('出图成功')
       void addGen({ image: r.imageUrl, prompt: withNeg, provider: pid, model: r.modelUsed, studio: 'custom', values: vals })
-        .then((ok) => { if (ok) toast.success('已存入生成库'); else toast.warning('生成库存取失败（网络）') })
+        .then((ok) => { if (ok) toast.success('已存入图片生成记录'); else toast.warning('图片生成记录存取失败（网络）') })
     } catch (e) { finishTask(taskKey, { status: 'error', error: String((e as Error)?.message || e) }) }
   }
 
@@ -323,7 +323,7 @@ export function CustomStudio({ fixedMode }: { fixedMode: 'free' | 'structured' }
         title={mode === 'free' ? '全自由生成台' : '结构化生成台'}
         description={mode === 'free' ? '自由提示词 + 任意参考图 + 参数全开，直接生成图片；输入自动缓存' : '按要素词库（镜头/人物/造型/光线…）勾选拼出提示词；预设可自行增删，方案可存为记录值；选择自动缓存'}
         actions={
-          <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={clearDraft} title="清除要素/提示词、AI 扩写、参考图与当前成图，回到空白工作区（记录值与生成库不受影响）">
+          <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={clearDraft} title="清除要素/提示词、AI 扩写、参考图与当前成图，回到空白工作区（记录值与图片生成记录不受影响）">
             <EraserIcon className="size-3.5" />
             清空工作区
           </Button>

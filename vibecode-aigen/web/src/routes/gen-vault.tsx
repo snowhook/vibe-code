@@ -18,7 +18,7 @@ import { clearGlobalFolder, downloadImage, globalFolderName, pickGlobalFolder } 
 
 export const Route = createFileRoute('/gen-vault')({
   component: GenVault,
-  staticData: { title: '生成库' },
+  staticData: { title: '图片生成记录' },
 })
 
 type Tab = 'all' | 'fav' | 'arch'
@@ -82,7 +82,7 @@ function GenVault() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="生成库" description="每次出图自动存档（生成日志）：图片转存服务器 + 最终提示词 + 参数快照，最多保留 240 条。生成台里删卡片不影响这里；只有在这里删除才真正删掉存档。" />
+      <PageHeader title="图片生成记录" description="每次出图自动存档（生成日志）：图片转存服务器 + 最终提示词 + 参数快照，最多保留 240 条。生成台里删卡片不影响这里；只有在这里删除才真正删掉存档。" />
       <div className="flex flex-wrap items-center gap-1.5 rounded-[2px] border border-dashed border-input px-2 py-1 text-[10px] text-muted-foreground">
         <DownloadIcon className="size-3" />
         {globalFolderName() ? <>下载目录：<b className="font-medium text-foreground">{globalFolderName()}</b></> : '下载目录：未设置（走浏览器默认「下载」文件夹）'}
@@ -125,7 +125,7 @@ function GenVault() {
                   </Button>
                   <Button size="sm" variant="outline" className="h-7 px-2 text-xs" title="把提示词与参数带回生成台" onClick={() => load(x)}>载入</Button>
                   <Button size="icon" variant="ghost" className="size-7" title="下载原图（进下载目录；文件名带项目缩写与模型）" onClick={() => void downloadImage({ url: x.image, model: x.model, provider: x.provider, ts: x.ts, project: x.project || projectFromPrompt(x.prompt) })}><DownloadIcon className="size-3.5" /></Button>
-                  <Button size="icon" variant="ghost" className="size-7" title={x.arch ? '还原到生成库' : '归档'}
+                  <Button size="icon" variant="ghost" className="size-7" title={x.arch ? '还原到生成记录' : '归档'}
                     onClick={() => void act(() => patchGen(x.id, { arch: x.arch ? null : 1 }), x.arch ? '已还原' : '已归档')}>
                     <FolderHeartIcon className="size-3.5" />
                   </Button>

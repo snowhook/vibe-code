@@ -160,7 +160,7 @@ function StudioPage() {
       if (c.t === 'image') {
         window.sessionStorage.removeItem('aigen_vault_carry')
         setCustomPrompt(String(c.prompt || ''))
-        toast.success('已把生成库提示词载入本页，可直接重新生成')
+        toast.success('已把图片生成记录里的提示词载入本页，可直接重新生成')
       }
     } catch { window.sessionStorage.removeItem('aigen_vault_carry') }
   }, [setCustomPrompt])
@@ -477,9 +477,9 @@ function StudioPage() {
               size="sm"
               variant="ghost"
               className="text-muted-foreground hover:text-destructive"
-              title="清除配方、提示词与当前成图，回到空白工作区（历史与生成库不受影响）"
+              title="清除配方、提示词与当前成图，回到空白工作区（历史与图片生成记录不受影响）"
               onClick={() => {
-                if (!window.confirm('清空工作区？会清除已选配方、提示词和当前成图（历史记录与生成库不受影响）')) return
+                if (!window.confirm('清空工作区？会清除已选配方、提示词和当前成图（历史记录与图片生成记录不受影响）')) return
                 clearRecipe()
                 setCustomPrompt(null)
                 setPreviewUrl('')

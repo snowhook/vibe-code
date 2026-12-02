@@ -7,7 +7,7 @@ export function OutputModeSelect({ className }: { className?: string }) {
   const mode = useOutputMode()
   const opts = [
     { v: 'single', label: '单张直出', title: '一次生成 1 张（默认）' },
-    { v: 'draw3', label: '三张抽卡', title: '一次并行生成 3 张供挑选，3 张都存入生成库，消耗 3 次额度' },
+    { v: 'draw3', label: '三张抽卡', title: '一次并行生成 3 张供挑选，3 张都存入图片生成记录，消耗 3 次额度' },
   ] as const
   return (
     <div

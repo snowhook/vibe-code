@@ -49,7 +49,7 @@ function SceneLibrary() {
   }, [items])
 
   const del = async (it: SceneItem) => {
-    if (!window.confirm(`从场景道具库删除「${it.prop || '未命名'}」这张？\n（生成库里的自动存档不受影响）`)) return
+    if (!window.confirm(`从场景道具库删除「${it.prop || '未命名'}」这张？\n（图片生成记录里的自动存档不受影响）`)) return
     setDeleting(it.id)
     const ok = await removeSceneItem(it.id)
     setDeleting(null)
@@ -89,7 +89,7 @@ function SceneLibrary() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="场景道具库"
-        description="场景道具生成台里点「存盘」的成品都在这。可按项目分组翻，也可以全部平铺；这里的删除只动本库，生成库的自动存档另存一份。"
+        description="场景道具生成台里点「存盘」的成品都在这。可按项目分组翻，也可以全部平铺；这里的删除只动本库，图片生成记录里的自动存档另存一份。"
         actions={
           <div className="flex items-center gap-1.5">
             <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setGrouped((g) => !g)}>

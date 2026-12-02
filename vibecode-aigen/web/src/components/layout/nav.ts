@@ -28,8 +28,8 @@ export const navGroups: NavGroup[] = [
       { title: '人物资产生成台', to: '/consistency-studio', icon: UserRoundIcon },
       { title: '场景道具生成台', to: '/scene-studio', icon: BoxIcon },
       { title: '综合画布合成台', to: '/canvas-studio', icon: FrameIcon },
-      { title: 'AI图片批量生成', to: '/batch-studio', icon: LayoutGridIcon },
-      { title: '生成库', to: '/gen-vault', icon: ImagesIcon },
+      { title: 'AI图批量生成台', to: '/batch-studio', icon: LayoutGridIcon },
+      { title: '图片生成记录', to: '/gen-vault', icon: ImagesIcon },
     ],
   },
   {
