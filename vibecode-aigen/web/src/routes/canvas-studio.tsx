@@ -13,7 +13,7 @@ import { loadMerged } from '@/lib/merged'
 import { referenceImageUrl } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
 import { VIDEO_META, VIDEO_PROVIDER_IDS, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
-import { compileCanvasScript, describeScript } from '@/lib/canvasScript'
+import { compileCanvasScene, describeScene } from '@/lib/canvasScript'
 
 export const Route = createFileRoute('/canvas-studio')({
   staticData: { title: '综合画布合成台' },
@@ -524,7 +524,7 @@ function CanvasStudio() {
 
   /**
    * 把画布合成成一张 canvas（导出与「生成视频」首帧共用）。
-   * frame 给了就只取这一块（视频首帧 = 第一镜的构图），否则取整张画布的外接框。
+   * frame 给了就只取这一块，否则取整张画布的外接框（视频首帧一直用整张画布）。
    */
   const composeCanvas = async (cap = 4096, frame?: { x: number; y: number; w: number; h: number }): Promise<HTMLCanvasElement> => {
     if (items.length === 0) throw new Error('画布还是空的，先从图库加素材')
@@ -629,16 +629,18 @@ function CanvasStudio() {
     }
   }
 
-  /** 把画布上的图 / 文字 / 箭头读成镜头序列，并写成一段提示词 */
+  /** 把画布上的图 / 文字 / 箭头读成一张场景描述，并写成一段提示词 */
   const compileScript = useCallback(
     (apply: boolean) => {
-      const s = compileCanvasScript(items, links)
-      setScriptHint(items.length ? describeScript(s) : '')
-      setScriptLines(
-        s.shots.map(
-          (v) => `第 ${v.order} 镜 · ${v.name}${v.desc ? `：${v.desc}` : ''}${v.via ? `（转场：${v.via}）` : ''}`,
+      const s = compileCanvasScene(items, links)
+      setScriptHint(items.length ? describeScene(s) : '')
+      setScriptLines([
+        ...s.parts.map(
+          (p) => `「${p.name}」${p.where}${p.desc ? `：${p.desc}` : '（没有配文字）'}`,
         ),
-      )
+        ...s.relations.map((r) => `关系：「${r.from}」→「${r.to}」= ${r.label}`),
+        ...s.globals.map((g) => `全局设定：${g}`),
+      ])
       if (apply) setVidPrompt(s.prompt)
       return s
     },
@@ -648,13 +650,13 @@ function CanvasStudio() {
   /** 打开弹窗时自动读一次画布（提示词还空着才覆盖，改过的不动） */
   useEffect(() => {
     if (!vidOpen || items.length === 0) return
-    const s = compileCanvasScript(items, links)
-    setScriptHint(describeScript(s))
-    setScriptLines(
-      s.shots.map(
-        (v) => `第 ${v.order} 镜 · ${v.name}${v.desc ? `：${v.desc}` : ''}${v.via ? `（转场：${v.via}）` : ''}`,
-      ),
-    )
+    const s = compileCanvasScene(items, links)
+    setScriptHint(describeScene(s))
+    setScriptLines([
+      ...s.parts.map((p) => `「${p.name}」${p.where}${p.desc ? `：${p.desc}` : '（没有配文字）'}`),
+      ...s.relations.map((r) => `关系：「${r.from}」→「${r.to}」= ${r.label}`),
+      ...s.globals.map((g) => `全局设定：${g}`),
+    ])
     setVidPrompt((prev) => (prev.trim() ? prev : s.prompt))
     // 只在打开弹窗那一刻读画布，之后用户怎么改画布都不覆盖输入框
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -667,24 +669,8 @@ function CanvasStudio() {
     setVidProgress('正在合成画布首帧…')
     setVidResult(null)
     try {
-      // 多镜时首帧只取「第一镜」的构图（那张图 + 落在它框里的文字），否则用整张画布
-      const script = compileCanvasScript(items, links)
-      let frame: { x: number; y: number; w: number; h: number } | undefined
-      const host = script.shots.length > 1 ? items.find((i) => i.id === script.shots[0].id) : undefined
-      if (host) {
-        const inFrame = items.filter((i) => {
-          if (i.kind !== 'text') return false
-          const tx = i.x + i.w / 2
-          const ty = i.y + i.h / 2
-          return tx >= host.x && tx <= host.x + host.w && ty >= host.y && ty <= host.y + host.h
-        })
-        const x0 = Math.min(host.x, ...inFrame.map((i) => i.x)) - 8
-        const y0 = Math.min(host.y, ...inFrame.map((i) => i.y)) - 8
-        const x1 = Math.max(host.x + host.w, ...inFrame.map((i) => i.x + i.w)) + 8
-        const y1 = Math.max(host.y + host.h, ...inFrame.map((i) => i.y + i.h)) + 8
-        frame = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-      }
-      const canvas = await composeCanvas(1920, frame)
+      // 首帧 = 整张画布（模型看到全部图与文字），提示词负责把版面与关系读给它听
+      const canvas = await composeCanvas(1920)
       const first = canvas.toDataURL('image/jpeg', 0.92)
       const res = await generateVideo({
         config: apiConfig,
@@ -986,7 +972,7 @@ function CanvasStudio() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><FilmIcon className="size-4" />按画布生成视频</DialogTitle>
             <DialogDescription>
-              把你在这个画布上摆的图、写的字、连的箭头读成一段镜头脚本：图 = 镜头主体，箭头方向 = 镜头先后，落在某张图里的文字 = 那一镜的描述，没有归属的文字 = 全局设定。点「按画布编译」随时重读，读出来的提示词可以再手改。厂商 Key 与生图共用同一份，具体视频模型在「系统环境设置 → 厂商卡 → 视频模型」里挑。
+              把画布读成一段场景描述交给模型：首帧就是这整张画布（所有图、所有文字都在画面里），提示词再把位置、每块图的描述、箭头表示的关系一起读给它听，只生成一条短视频。点「按画布编译」随时重读，读出来的提示词可以再手改。厂商 Key 与生图共用同一份，具体视频模型在「系统环境设置 → 厂商卡 → 视频模型」里挑。
             </DialogDescription>
           </DialogHeader>
 
@@ -1013,7 +999,7 @@ function CanvasStudio() {
                 <span className="rounded-[1px] border border-border/60 px-1.5 py-0.5 font-mono">
                   {apiConfig.videoModel[apiConfig.videoModel.active]?.model || VIDEO_META[apiConfig.videoModel.active]?.models[0]}
                 </span>
-                <span className="text-muted-foreground">首帧 = {scriptLines.length > 1 ? '第一镜的构图' : '整张画布'}（{items.length} 块素材）</span>
+                <span className="text-muted-foreground">首帧 = 整张画布（{items.length} 块素材都在画面里）</span>
               </div>
               <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                 <Button
@@ -1022,13 +1008,15 @@ function CanvasStudio() {
                   className="h-6 px-2 text-[11px]"
                   onClick={() => {
                     const s = compileScript(true)
-                    toast.success(`已按画布编译：${s.shots.length} 个镜头`)
+                    toast.success(
+                      `已读画布：${s.stats.images} 块图${s.stats.texts ? ` · ${s.stats.texts} 段文字` : ''}${s.relations.length ? ` · ${s.relations.length} 条关系` : ''}`,
+                    )
                   }}
                 >
                   <TypeIcon className="size-3" />按画布编译
                 </Button>
                 <span className="text-muted-foreground">
-                  {scriptHint || '读画布上的图与文字：箭头方向 = 镜头先后，落在图里的文字 = 那个镜头的描述，没连也没落在图里的文字 = 全局设定'}
+                  {scriptHint || '读画布：每块图的位置（左/中/右、上/下）、落在它里面的文字、箭头表示的关系；没归属的文字 = 全局设定'}
                 </span>
               </div>
               <textarea
@@ -1057,7 +1045,7 @@ function CanvasStudio() {
               </div>
               {scriptLines.length > 0 && (
                 <details className="mt-2 rounded-[2px] border border-border/60 bg-muted/30 px-2 py-1.5 text-[11px]">
-                  <summary className="cursor-pointer text-muted-foreground">画布读出来的镜头顺序（{scriptLines.length} 镜，点开核对）</summary>
+                  <summary className="cursor-pointer text-muted-foreground">画布读出来的内容（{scriptLines.length} 条，点开核对）</summary>
                   <ol className="mt-1 space-y-0.5">
                     {scriptLines.map((line, i) => (
                       <li key={`${i}-${line.slice(0, 12)}`} className="leading-snug text-foreground/80">{line}</li>

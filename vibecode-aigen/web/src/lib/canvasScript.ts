@@ -1,13 +1,14 @@
 /**
- * 把综合画布编译成一段视频提示词。
+ * 把综合画布编译成一段「单镜头」视频提示词。
  *
- * 画布的语义约定（与用户在 2026-12-02 确认的一致）：
- *  - 图像节点 = 镜头里的主体；有连线的图按箭头**先后顺序**排成镜头序列（A→B 表示先 A 后 B）。
- *  - 文字节点 = 描述。规则「自动判断」：连到某张图 / 摆在这张图的框里 → 属于这张图的镜头描述；
- *    都没连也没落进任何图 → 当作全局设定（风格、镜头语言、情绪、光线）。
- *  - 连线上的标签（双击可改）会作为「转场说明」插在两句之间。
+ * 用户口径（2026-12-02 确认）：只要**一段短视频**，不要多镜头拼接；关键是让模型
+ * 「看到」画板上的**全部图、全部文字、以及箭头表示的关系**。
  *
- * 输出：shots（逐镜头的结构化结果，供 UI 预览）+ prompt（真正发给模型的一段话）。
+ * 所以这里不做分镜排序，而是把画布读成一张**场景图**：
+ *  - 每个图像节点 = 画面里的一个元素，按它在画布上的位置（左/中/右、上/中/下）描述；
+ *  - 文字节点 = 落在某张图框内 / 与它连线的文字，归到那个元素上；其余算「全局设定」；
+ *  - 箭头 = 元素之间的关系（有标签就用标签，没标签就说明二者相关）；
+ *  - 首帧仍是**整张画布**的合成图，模型看到的就是完整版面，提示词负责把版面「读给它听」。
  */
 
 export type ScriptNode = {
@@ -30,30 +31,32 @@ export type ScriptLink = {
   label?: string
 }
 
-export type ScriptShot = {
+/** 画面里的一块元素（供弹窗预览核对） */
+export type ScenePart = {
   id: string
-  order: number
   name: string
+  where: string
   desc: string
-  via: string
 }
 
-export type CanvasScript = {
-  shots: ScriptShot[]
+/** 两块元素之间的关系 */
+export type SceneRelation = {
+  from: string
+  to: string
+  label: string
+}
+
+export type CanvasScene = {
+  parts: ScenePart[]
+  relations: SceneRelation[]
   globals: string[]
   prompt: string
-  usedArrows: boolean
-  stats: { images: number; texts: number; links: number; shotFromText: number }
+  stats: { images: number; texts: number; links: number; described: number }
 }
 
 const MAX_PROMPT = 1400
 
-const readingOrder = (a: ScriptNode, b: ScriptNode) => {
-  const ay = a.y + (a.h || 0) / 2
-  const by = b.y + (b.h || 0) / 2
-  if (Math.abs(ay - by) > 48) return ay - by
-  return a.x - b.x
-}
+const clean = (s?: string) => (s || '').replace(/\s+/g, ' ').trim()
 
 const inside = (t: ScriptNode, img: ScriptNode) => {
   const cx = t.x + (t.w || 0) / 2
@@ -61,68 +64,57 @@ const inside = (t: ScriptNode, img: ScriptNode) => {
   return cx >= img.x && cx <= img.x + (img.w || 0) && cy >= img.y && cy <= img.y + (img.h || 0)
 }
 
-const clean = (s?: string) => (s || '').replace(/\s+/g, ' ').trim()
+/** 相对整块画布的位置说法：左中右 + 上中下 */
+function whereOf(node: ScriptNode, bounds: { x0: number; y0: number; x1: number; y1: number }) {
+  const W = Math.max(1, bounds.x1 - bounds.x0)
+  const H = Math.max(1, bounds.y1 - bounds.y0)
+  const cx = node.x + (node.w || 0) / 2
+  const cy = node.y + (node.h || 0) / 2
+  const rx = (cx - bounds.x0) / W
+  const ry = (cy - bounds.y0) / H
+  const cols = ['左侧', '中左', '中部', '中右', '右侧']
+  const rows = ['上部', '中上', '中部', '中下', '下部']
+  const ci = Math.min(4, Math.max(0, Math.round(rx * 4)))
+  const ri = Math.min(4, Math.max(0, Math.round(ry * 4)))
+  if (ci === 2 && ri === 2) return '画面正中'
+  if (ri === 2) return `画面${cols[ci]}`
+  if (ci === 2) return `画面${rows[ri]}`
+  return `画面${rows[ri]}${cols[ci]}`
+}
 
-/** 把画布节点与连线编译成镜头序列 + 一段可编辑的提示词 */
-export function compileCanvasScript(nodes: ScriptNode[], links: ScriptLink[]): CanvasScript {
+/** 把画布节点与连线读成一张场景描述 + 一段可编辑的提示词 */
+export function compileCanvasScene(nodes: ScriptNode[], links: ScriptLink[]): CanvasScene {
   const all = Array.isArray(nodes) ? nodes : []
+  const linkArr = Array.isArray(links) ? links : []
   const images = all.filter((n) => (n.kind || 'image') === 'image')
   const texts = all.filter((n) => n.kind === 'text' && clean(n.text))
   const imgById = new Map(images.map((n) => [n.id, n]))
 
-  // 只在「图 → 图」之间的箭头才决定镜头顺序
-  const imgEdges = (Array.isArray(links) ? links : []).filter(
-    (l) => imgById.has(l.from) && imgById.has(l.to) && l.from !== l.to,
-  )
-
-  const next = new Map<string, ScriptLink[]>()
-  const indeg = new Map<string, number>()
-  for (const img of images) indeg.set(img.id, 0)
-  for (const e of imgEdges) {
-    const arr = next.get(e.from) || []
-    arr.push(e)
-    next.set(e.from, arr)
-    indeg.set(e.to, (indeg.get(e.to) || 0) + 1)
+  const xs = all.map((n) => n.x)
+  const ys = all.map((n) => n.y)
+  const xe = all.map((n) => n.x + (n.w || 0))
+  const ye = all.map((n) => n.y + (n.h || 0))
+  const bounds = {
+    x0: xs.length ? Math.min(...xs) : 0,
+    y0: ys.length ? Math.min(...ys) : 0,
+    x1: xe.length ? Math.max(...xe) : 1,
+    y1: ye.length ? Math.max(...ye) : 1,
   }
 
-  // 镜头顺序：先从没有入边的图开始按箭头走，再补上孤立/环里的图（按阅读顺序）
-  const seq: ScriptNode[] = []
-  const seen = new Set<string>()
-  const push = (n: ScriptNode) => {
-    if (seen.has(n.id)) return
-    seen.add(n.id)
-    seq.push(n)
-  }
-  const walk = (start: ScriptNode) => {
-    if (seen.has(start.id)) return
-    push(start)
-    for (const e of next.get(start.id) || []) {
-      const nb = imgById.get(e.to)
-      if (nb && !seen.has(nb.id)) walk(nb)
-    }
-  }
-
-  const roots = images.filter((n) => (indeg.get(n.id) || 0) === 0).sort(readingOrder)
-  for (const r of roots) walk(r)
-  for (const n of [...images].sort(readingOrder)) if (!seen.has(n.id)) walk(n)
-
-  // 文字归属：① 落在某张图框内 → ② 与某张图有直接连线 → ③ 全局
+  // 文字归属：① 落在某张图框内 → ② 与某张图有直接连线 → ③ 全局设定
   const descOf = new Map<string, string[]>()
   const globals: string[] = []
-  const orderIndex = new Map(seq.map((n, i) => [n.id, i]))
-  const textsSorted = [...texts].sort(readingOrder)
-  for (const t of textsSorted) {
+  for (const t of [...texts].sort((a, b) => a.y - b.y || a.x - b.x)) {
     const body = clean(t.text)
     if (!body) continue
     let owner: ScriptNode | undefined
     const hosts = images.filter((img) => inside(t, img))
     if (hosts.length === 1) owner = hosts[0]
     if (!owner) {
-      const cands = (Array.isArray(links) ? links : [])
+      const cands = linkArr
         .filter((l) => (l.from === t.id && imgById.has(l.to)) || (l.to === t.id && imgById.has(l.from)))
         .map((l) => imgById.get(l.from === t.id ? l.to : l.from)!)
         .filter(Boolean)
-        .sort((a, b) => (orderIndex.get(a.id) ?? 99) - (orderIndex.get(b.id) ?? 99))
       owner = cands[0]
     }
     if (!owner) {
@@ -134,67 +126,86 @@ export function compileCanvasScript(nodes: ScriptNode[], links: ScriptLink[]): C
     descOf.set(owner.id, arr)
   }
 
-  const videos = seq.map((img, i) => {
-    const name = clean(img.label) || `素材 ${i + 1}`
-    const desc = (descOf.get(img.id) || []).join('；')
-    return { id: img.id, order: i + 1, name, desc, via: '' }
-  })
+  const nameOf = (n: ScriptNode, i: number) => clean(n.label) || `素材 ${i + 1}`
 
-  // 箭头标签当转场说明（只取图→图且同属序列的那条）
-  const shotIds = new Set(videos.map((v) => v.id))
-  for (const e of imgEdges) {
-    if (!shotIds.has(e.from) || !shotIds.has(e.to)) continue
-    const label = clean(e.label)
-    if (!label) continue
-    const v = videos.find((x) => x.id === e.to)
-    if (v && !v.via) v.via = label
+  const parts: ScenePart[] = images.map((img, i) => ({
+    id: img.id,
+    name: nameOf(img, i),
+    where: whereOf(img, bounds),
+    desc: (descOf.get(img.id) || []).join('；'),
+  }))
+
+  // 箭头 = 关系（图上标签优先）
+  const nameById = new Map<string, string>()
+  images.forEach((img, i) => nameById.set(img.id, nameOf(img, i)))
+  for (const t of texts) {
+    const body = clean(t.text)
+    if (body) nameById.set(t.id, body.length > 18 ? `${body.slice(0, 18)}…` : body)
+  }
+  const relations: SceneRelation[] = []
+  for (const l of linkArr) {
+    const from = nameById.get(l.from)
+    const to = nameById.get(l.to)
+    if (!from || !to || l.from === l.to) continue
+    // 文字→图 的连线已经当作归属处理过，不再重复说一遍
+    const fromIsText = all.some((n) => n.id === l.from && n.kind === 'text')
+    if (fromIsText) continue
+    const label = clean(l.label) || '两者相关联'
+    relations.push({ from, to, label })
   }
 
   const globalText = globals.filter(Boolean).join('；')
-  const shotLine = videos
-    .map((v) => {
-      const head = `第 ${v.order} 镜（${v.name}）`
-      const trans = v.via ? `〔转场：${v.via}〕` : ''
-      return `${trans}${head}${v.desc ? `：${v.desc}` : '：保持画面主体不动，轻微景深变化'}`
-    })
-    .join('；')
 
-  const parts: string[] = []
-  if (globalText) parts.push(`整体设定：${globalText}。`)
-  if (videos.length === 0) {
-    parts.push('画面主体保持稳定，镜头缓慢推进，光线自然，轻微呼吸感，无闪烁与形变。')
-  } else if (videos.length === 1) {
-    parts.push(
-      `以${videos[0].name}为主体：${videos[0].desc || '镜头缓缓推进，主体轻轻动作'}。镜头缓慢推进，光线自然，画面稳定。`,
-    )
+  const lines: string[] = []
+  const nImg = parts.length
+  const nTxt = texts.length
+  if (nImg === 0 && nTxt === 0) {
+    lines.push('画面保持稳定，镜头缓慢推进，光线自然，轻微呼吸感，无闪烁与形变。')
   } else {
-    parts.push(`按顺序推进 ${videos.length} 个画面：${shotLine}。`)
-    parts.push('镜头之间过渡自然、动作连贯，不出现硬切闪烁。')
+    lines.push(
+      `这是一张完整画面，由 ${nImg} 块图像${nTxt ? `、${nTxt} 段文字` : ''}组成；请把整张版面当作一个整体场景来理解与运镜，保持所有元素的位置、比例与大小不变。`,
+    )
+    if (parts.length) {
+      lines.push(
+        `画面元素：${parts
+          .map((p) => `${p.where}的「${p.name}」${p.desc ? `——${p.desc}` : ''}`)
+          .join('；')}。`,
+      )
+    }
+    if (relations.length) {
+      lines.push(`元素关系：${relations.map((r) => `「${r.from}」指向「${r.to}」，表示${r.label}`).join('；')}。`)
+    }
+    if (globalText) lines.push(`整体设定：${globalText}。`)
+    lines.push(
+      '运镜：整体轻微推进或横向缓移，各元素按上述关系一起参与运动（如视线、朝向、动势相互呼应），不要单独拆走某一块、不要重排版面。',
+    )
+    lines.push('画面里的文字保持原样、清晰不变形，人物长相与服装保持一致，画面稳定不闪烁。')
   }
-  parts.push('保持同一人物的脸型、发型、服装与整体色调一致；画面里不要出现任何文字水印、界面按钮或画布边框。')
 
-  let prompt = parts.join('')
+  let prompt = lines.join('')
   if (prompt.length > MAX_PROMPT) prompt = `${prompt.slice(0, MAX_PROMPT - 1)}…`
 
   return {
-    shots: videos,
+    parts,
+    relations,
     globals,
     prompt,
-    usedArrows: imgEdges.length > 0,
     stats: {
-      images: images.length,
-      texts: texts.length,
-      links: (Array.isArray(links) ? links : []).length,
-      shotFromText: videos.filter((v) => Boolean(v.desc)).length,
+      images: nImg,
+      texts: nTxt,
+      links: linkArr.length,
+      described: parts.filter((p) => Boolean(p.desc)).length,
     },
   }
 }
 
-/** 一句话说明这次编译是怎么读画布的（给弹窗里的提示行用） */
-export function describeScript(s: CanvasScript): string {
-  const order = s.usedArrows ? '按箭头顺序' : '按位置顺序（左→右 / 上→下）'
-  const g = s.globals.length ? `，${s.globals.length} 段文字当作全局设定` : ''
-  return `${s.shots.length} 个镜头（${order}），${s.stats.shotFromText} 个镜头带文字描述${g}`
+/** 一句话说明这次是怎么读画布的（弹窗提示行用） */
+export function describeScene(s: CanvasScene): string {
+  const bits = [`${s.stats.images} 块图`]
+  if (s.stats.texts) bits.push(`${s.stats.texts} 段文字（${s.stats.described} 块图带描述）`)
+  if (s.relations.length) bits.push(`${s.relations.length} 条关系`)
+  if (s.globals.length) bits.push(`${s.globals.length} 段全局设定`)
+  return `已读画布：${bits.join(' · ')}`
 }
 
 export type { ScriptNode as CanvasScriptNode, ScriptLink as CanvasScriptLink }
