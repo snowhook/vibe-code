@@ -18,6 +18,8 @@ export function ShellV2({ children }: { children: ReactNode }) {
     { key: 'pose', label: '姿势', value: recipe.pose?.id },
   ] as const
   const filled = slots.filter((s) => s.value).length
+  // 顶栏标题：当前页面在导航里的名字（2026-12-02 用户要求去掉顶部「先选三个图进合成台」那一条）
+  const pageTitle = navGroups.flatMap((g) => g.items).find((i) => i.to === active)?.title || 'AIPOSE'
 
   // 图库组末尾补「提示词案例库」入口。注意：标签分类后来被移去「配置与说明」组，
   // 旧写法靠 /tags 锚点插入会整组消失（2026-11-25 用户报菜单不见），改为不依赖锚点。
@@ -74,27 +76,8 @@ export function ShellV2({ children }: { children: ReactNode }) {
 
       <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header className="sk2-top">
-          <div>
-            <div className="sk2-fan">
-              {slots.map((s, i) => (
-                <Link
-                  key={s.key}
-                  to="/studio"
-                  className={`chip c${i + 1}`}
-                  title={`${s.label}：${s.value || '未选'}`}
-                  data-filled={s.value ? '' : undefined}
-                >
-                  <span className="lb">{s.label}</span>
-                  <span className="code">{s.value || '未选'}</span>
-                </Link>
-              ))}
-            </div>
-            <div className="sk2-fan-lab">
-              <span className="sk2-lab">配方扇 {filled}/3</span>
-              <Link to="/studio" className="sk2-lab" style={{ color: 'var(--sk-ink)', textDecoration: 'none' }}>
-                去合成台 →
-              </Link>
-            </div>
+          <div className="sk2-titlewrap">
+            <span className="sk2-title">{pageTitle}</span>
           </div>
 
           <div className="right">

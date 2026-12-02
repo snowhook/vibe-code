@@ -222,13 +222,28 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 92px;
+  height: 60px;
   display: flex;
   align-items: center;
   gap: 28px;
   padding: 0 28px;
   background: var(--sk-paper);
   border-bottom: 1px solid var(--sk-hair);
+}
+/* 顶栏左侧只留当前页面名（原「配方扇 · 先选三个图进合成台」已于 2026-12-02 按用户要求移除） */
+.sk2-titlewrap {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.sk2-title {
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--sk-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sk2-fan {
   position: relative;
