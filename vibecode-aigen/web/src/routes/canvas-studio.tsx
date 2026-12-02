@@ -12,7 +12,7 @@ import { loadCharacters } from '@/lib/characterAssets'
 import { loadMerged } from '@/lib/merged'
 import { referenceImageUrl } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
-import { VIDEO_META, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
+import { VIDEO_META, VIDEO_PROVIDER_IDS, addVideoRecord, generateVideo, loadVideoRecords, removeVideoRecord, type VideoRecord, type VideoResult } from '@/lib/videoGen'
 
 export const Route = createFileRoute('/canvas-studio')({
   staticData: { title: '综合画布合成台' },
@@ -197,7 +197,7 @@ function CanvasStudio() {
   const [previewUrl, setPreviewUrl] = useState('')
   const [exporting, setExporting] = useState(false)
   /** 生成视频弹窗 */
-  const { apiConfig } = useStudio()
+  const { apiConfig, updateApiConfig } = useStudio()
   const [vidOpen, setVidOpen] = useState(false)
   const [vidPrompt, setVidPrompt] = useState('')
   const [vidDuration, setVidDuration] = useState(5)
@@ -930,16 +930,30 @@ function CanvasStudio() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><FilmIcon className="size-4" />按画布生成视频</DialogTitle>
             <DialogDescription>
-              把当前画布合成图当首帧，交给视频模型让它动起来。模型在「系统环境设置 → AI 生成视频 · 视频模型」里选，Key 与生图共用同一份。
+              把当前画布合成图当首帧，交给视频模型让它动起来。这里可以直接换厂商；具体用哪个视频模型在「系统环境设置 → 对应厂商卡 → 视频模型」里挑（模型 ID 可自己加/删），Key 与生图共用同一份。
             </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <div className="min-w-0">
               <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="rounded-[1px] bg-primary px-1.5 py-0.5 font-mono text-primary-foreground">
-                  {VIDEO_META[apiConfig.videoModel.active]?.name}
-                </span>
+                {VIDEO_PROVIDER_IDS.map((p) => {
+                  const on = apiConfig.videoModel.active === p
+                  const hasKey = Boolean(apiConfig.providers[p]?.apiKey?.trim())
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      title={hasKey ? `用 ${VIDEO_META[p].name} 生成` : `${VIDEO_META[p].name} 还没配 Key（到系统环境设置里填）`}
+                      onClick={() => updateApiConfig({ videoModel: { ...apiConfig.videoModel, active: p } })}
+                      className={`rounded-[1px] border px-1.5 py-0.5 font-mono transition-colors ${
+                        on ? 'border-foreground bg-foreground text-background' : 'border-border/60 hover:bg-muted'
+                      } ${hasKey ? '' : 'opacity-60'}`}
+                    >
+                      {VIDEO_META[p].name.replace(/（.*/, '')}
+                    </button>
+                  )
+                })}
                 <span className="rounded-[1px] border border-border/60 px-1.5 py-0.5 font-mono">
                   {apiConfig.videoModel[apiConfig.videoModel.active]?.model || VIDEO_META[apiConfig.videoModel.active]?.models[0]}
                 </span>

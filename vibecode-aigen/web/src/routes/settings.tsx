@@ -22,8 +22,8 @@ import { Switch } from '@/components/ui/switch'
 import { detectComfyUi, PROVIDER_META, TEXT_MODEL_META } from '@/services/aiGenerator'
 import { useStudio } from '@/store/studioStore'
 import { clearGlobalFolder, globalFolderName, pickGlobalFolder } from '@/lib/projectFolder'
-import type { CustomModelPreset, CustomModelProtocol, ImagePassMode, ImageProviderId, ProviderEndpointConfig, TextModelProviderId, VideoProviderId } from '@/types/gallery'
-import { VIDEO_META, VIDEO_PROVIDER_IDS } from '@/lib/videoGen'
+import type { CustomModelPreset, CustomModelProtocol, ImagePassMode, ImageProviderId, ProviderEndpointConfig, TextModelProviderId, VideoModelConfig, VideoProviderId } from '@/types/gallery'
+import { VIDEO_META, VIDEO_PROVIDER_IDS, videoModelOptions } from '@/lib/videoGen'
 import { ComfyConnectionStatus } from '@/components/studio/ComfyConnectionStatus'
 import { COMFY_CONNECTION_LABELS } from '@/store/useComfyConnection'
 
@@ -43,6 +43,8 @@ function SettingsPage() {
   const dropGlobal = async () => { await clearGlobalFolder(); setGdir(''); toast.success('已恢复浏览器默认下载') }
   const { apiConfig, updateApiConfig, updateProviderConfig, comfyConnection } = useStudio()
   const [showKey, setShowKey] = useState(false)
+  /** 同一个厂商卡里切换看「图片模型」还是「视频模型」 */
+  const [modelKind, setModelKind] = useState<'image' | 'video'>('image')
   const [testingComfy, setTestingComfy] = useState(false)
   const [probeResults, setProbeResults] = useState<Record<string, { text: string; tone: 'ok' | 'bad' | 'warn' }>>({})
   const [liveModels, setLiveModels] = useState<Record<string, { value: string; label: string }[]>>({})
@@ -255,7 +257,26 @@ function SettingsPage() {
           </div>
         </Field>
 
-        {pid !== 'comfyui' && (
+        {pid !== 'comfyui' && VIDEO_PROVIDER_IDS.includes(pid as VideoProviderId) && (
+          <Field label="这一类模型" hint="同一家只配一份 API（Key / 地址通用），生图模型和视频模型各自独立挑选">
+            <div className="inline-flex rounded-[2px] border p-0.5 text-xs">
+              {([['image', '图片模型'], ['video', '视频模型']] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setModelKind(k)}
+                  className={`rounded-[2px] px-3 py-1 transition-colors ${
+                    modelKind === k ? 'bg-foreground font-semibold text-background' : 'hover:bg-muted'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        {pid !== 'comfyui' && modelKind === 'image' && (
           <Field
             label="默认模型 ID"
             hint={(liveModels[pid]?.length ?? 0) > 0 ? `当前有 ${liveModels[pid].length} 个可选模型（服务端拉取或内置清单）` : undefined}
@@ -286,7 +307,7 @@ function SettingsPage() {
           </Field>
         )}
 
-        {pid !== 'comfyui' && pCfg.model === 'custom' && (
+        {pid !== 'comfyui' && modelKind === 'image' && pCfg.model === 'custom' && (
           <Field label="自定义模型 ID">
             <Input
               value={pCfg.customModel}
@@ -297,7 +318,7 @@ function SettingsPage() {
           </Field>
         )}
 
-        {pid !== 'comfyui' && (() => {
+        {pid !== 'comfyui' && modelKind === 'image' && (() => {
           const pool = pCfg.modelPool ?? []
           const hidden = pCfg.hiddenModels ?? []
           const visible = (id: string) => !hidden.includes(id)
@@ -404,6 +425,10 @@ function SettingsPage() {
             </Field>
           )
         })()}
+
+        {pid !== 'comfyui' && modelKind === 'video' && VIDEO_PROVIDER_IDS.includes(pid as VideoProviderId) && (
+          <VideoModelField provider={pid as VideoProviderId} />
+        )}
       </Section>
 
       {pid === 'comfyui' && (
@@ -413,10 +438,7 @@ function SettingsPage() {
       )}
 
       {pid !== 'comfyui' && (
-        <>
-          <TextModelSection />
-          <VideoModelSection />
-        </>
+        <TextModelSection />
       )}
 
       {/* 下载目录（全局默认） */}
@@ -488,78 +510,68 @@ const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g
 
 const TEXT_PROVIDERS: TextModelProviderId[] = ['qwen', 'deepseek', 'google']
 
-/** 「画布生成视频」用的视频模型配置：厂商 Key 与生图共用，这里只单独挑视频模型。 */
-function VideoModelSection() {
+/** 某厂商卡里的「视频模型」字段：内置清单 + 自己加的 + 可删（删了记进 hidden），⭐=当前用哪个 */
+function VideoModelField({ provider }: { provider: VideoProviderId }) {
   const { apiConfig, updateApiConfig } = useStudio()
   const vm = apiConfig.videoModel
-  const pid = vm.active
-  const meta = VIDEO_META[pid]
-  const filled = (p: VideoProviderId) => Boolean(apiConfig.providers[p]?.apiKey?.trim())
-  const setModel = (p: VideoProviderId, model: string) =>
-    updateApiConfig({ videoModel: { ...vm, [p]: { ...vm[p], model } } })
+  const cur = vm[provider] || { model: '' }
+  const meta = VIDEO_META[provider]
+  const list = videoModelOptions(provider, cur)
+  const patch = (p: Partial<VideoModelConfig>) =>
+    updateApiConfig({ videoModel: { ...vm, [provider]: { ...cur, ...p }, active: provider } })
+
+  const remove = (id: string) => {
+    const nextHidden = (cur.hidden ?? []).includes(id) ? cur.hidden ?? [] : [...(cur.hidden ?? []), id]
+    const nextPool = (cur.pool ?? []).filter((x) => x !== id)
+    const rest = list.filter((x) => x !== id && !nextHidden.includes(x))
+    patch({ hidden: nextHidden, pool: nextPool, ...(cur.model === id ? { model: rest[0] ?? '' } : {}) })
+    toast.success(`已移除视频模型：${id}`)
+  }
 
   return (
-    <Section
-      title="AI 生成视频 · 视频模型"
-      desc="综合画布「生成视频」使用。同一家厂商只配一份 API（Key / 地址沿用上面的生图通道），这里只决定用哪个视频模型——生图模型和视频模型互不影响。"
-      actions={<span className="text-xs text-muted-foreground">四选一；Key 缺哪家就用不了哪家</span>}
+    <Field
+      label="视频模型"
+      hint={`${meta.hint}；⭐=当前用这个（综合画布「生成视频」就调它），×=从列表删掉，下面可自己加模型 ID`}
     >
-      <Field label="用哪家的视频模型" hint="换厂商不用重填 Key，只要上面那家生图通道配过 Key 就行">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {VIDEO_PROVIDER_IDS.map((p) => {
-            const on = pid === p
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => updateApiConfig({ videoModel: { ...vm, active: p } })}
-                className={`flex items-center justify-between rounded-[2px] border px-3 py-2 text-left transition-colors ${
-                  on ? 'border-foreground bg-foreground/[0.07] font-semibold' : 'border-border/60 bg-card hover:bg-muted/40'
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm">{VIDEO_META[p].name}</span>
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {filled(p) ? '已配置' : '未配置 Key'}
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`size-2 shrink-0 rounded-full ${filled(p) ? 'bg-amber-500' : 'bg-muted-foreground/30'}`}
-                />
-              </button>
-            )
-          })}
-        </div>
-      </Field>
-
-      <Field label="视频模型 ID" hint={meta.hint}>
-        <div className="flex flex-wrap gap-1.5">
-          {meta.models.map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setModel(pid, m)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                (vm[pid]?.model || '') === m ? 'border-foreground bg-foreground text-background' : 'border-border/60 hover:bg-muted/50'
+      <div className="flex max-h-40 flex-wrap items-center gap-1.5 overflow-y-auto rounded-lg border bg-muted/30 p-2.5">
+        {list.map((id) => {
+          const isDefault = (cur.model || '') === id || (!cur.model && list[0] === id)
+          return (
+            <span
+              key={id}
+              className={`flex items-center rounded-[2px] border text-xs font-mono transition-colors ${
+                isDefault ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'
               }`}
             >
-              {m}
-            </button>
-          ))}
-        </div>
-        <Input
-          className="mt-2"
-          value={vm[pid]?.model || ''}
-          placeholder={meta.models[0]}
-          onChange={(e) => setModel(pid, e.target.value)}
-        />
-      </Field>
-
-      <p className="text-xs text-muted-foreground">
-        地址与 Key 沿用「{meta.name}」生图通道（{apiConfig.providers[pid]?.baseUrl || meta.defaultBase}）；按秒/按条计费，出片后先把视频下载下来，厂商链接一般 24 小时后失效。
+              <button type="button" className="py-1 pr-1 pl-2.5" title="点一下＝用这个视频模型" onClick={() => patch({ model: id })}>
+                {id}
+              </button>
+              <span className="px-1.5 py-1">{isDefault ? '⭐' : ''}</span>
+              <button type="button" title="从列表删掉（内置的也能删）" onClick={() => remove(id)} className="px-1.5 py-1 text-muted-foreground hover:text-destructive">
+                ×
+              </button>
+            </span>
+          )
+        })}
+        {!list.length && <span className="text-xs text-muted-foreground">还没模型：下面加一个视频模型 ID</span>}
+      </div>
+      <AddModelIdRow
+        onAdd={(ids) => {
+          const fresh = ids.filter((id) => !list.includes(id))
+          if (!fresh.length) {
+            toast.error('这些视频模型 ID 已经在列表里了')
+            return
+          }
+          const nextHidden = (cur.hidden ?? []).filter((x) => !fresh.includes(x))
+          const nextPool = [...(cur.pool ?? []), ...fresh.filter((id) => !(cur.pool ?? []).includes(id))]
+          patch({ pool: nextPool, hidden: nextHidden, ...(cur.model ? {} : { model: fresh[0] }) })
+          toast.success(`已添加 ${fresh.length} 个视频模型`)
+        }}
+      />
+      <p className="mt-1.5 text-[11px] text-muted-foreground">
+        Key 与地址沿用本卡上方（{apiConfig.providers[provider]?.baseUrl || meta.defaultBase}）；按秒/按条计费，出片后先下载，厂商链接一般 24 小时后失效。
       </p>
-    </Section>
+    </Field>
   )
 }
 

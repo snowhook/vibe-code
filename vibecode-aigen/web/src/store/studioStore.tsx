@@ -191,6 +191,7 @@ const DEFAULT_API_CONFIG: ApiConfig = {
   },
   videoModel: {
     active: 'kling',
+    gemini: { model: 'veo-3.1-fast-generate-preview' },
     kling: { model: 'kling-v2-6' },
     qwen: { model: 'wan2.5-i2v-preview' },
     doubao: { model: 'doubao-seedance-1-0-pro-250528' },
@@ -313,6 +314,7 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
     videoModel: {
       ...DEFAULT_API_CONFIG.videoModel,
       ...obj.videoModel,
+      gemini: { ...DEFAULT_API_CONFIG.videoModel.gemini, ...obj.videoModel?.gemini },
       kling: { ...DEFAULT_API_CONFIG.videoModel.kling, ...obj.videoModel?.kling },
       qwen: { ...DEFAULT_API_CONFIG.videoModel.qwen, ...obj.videoModel?.qwen },
       doubao: { ...DEFAULT_API_CONFIG.videoModel.doubao, ...obj.videoModel?.doubao },

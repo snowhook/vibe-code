@@ -294,16 +294,21 @@ export interface TextModelSettings {
   google: TextModelConfig
 }
 
-/** 视频生成厂商：与生图共用同一厂商的 baseUrl / apiKey，只把「视频模型」单独配 */
-export type VideoProviderId = 'kling' | 'qwen' | 'doubao' | 'minimax'
+/** 视频生成厂商：与生图同一张卡、同一份 Key，只把「视频模型」单独选 */
+export type VideoProviderId = 'gemini' | 'kling' | 'qwen' | 'doubao' | 'minimax'
 
 export interface VideoModelConfig {
   /** 视频模型 ID（留空 = 用该厂商内置列表的第一个） */
   model: string
+  /** 用户自己添加的视频模型 ID（与内置列表合并展示） */
+  pool?: string[]
+  /** 删掉的模型 ID（内置的也能删，删了记这里，不再冒出来） */
+  hidden?: string[]
 }
 
 export interface VideoModelSettings {
   active: VideoProviderId
+  gemini: VideoModelConfig
   kling: VideoModelConfig
   qwen: VideoModelConfig
   doubao: VideoModelConfig

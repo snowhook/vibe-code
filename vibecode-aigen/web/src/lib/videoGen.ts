@@ -1,6 +1,6 @@
 // 图生视频 / 文生视频：四家厂商适配（可灵 / 阿里云百炼 Wan / 豆包 Seedance / MiniMax 海螺）
 // 与生图共用同一份厂商 baseUrl + apiKey，只有「视频模型」在系统环境设置里单独选。
-import type { ApiConfig, VideoProviderId } from '@/types/gallery'
+import type { ApiConfig, VideoModelConfig, VideoProviderId } from '@/types/gallery'
 import { smartFetch } from '@/services/aiGenerator'
 import { klingAuthHeader } from './klingAuth'
 
@@ -14,9 +14,16 @@ export interface VideoMeta {
   hint: string
 }
 
-export const VIDEO_PROVIDER_IDS: VideoProviderId[] = ['kling', 'qwen', 'doubao', 'minimax']
+export const VIDEO_PROVIDER_IDS: VideoProviderId[] = ['gemini', 'kling', 'qwen', 'doubao', 'minimax']
 
 export const VIDEO_META: Record<VideoProviderId, VideoMeta> = {
+  gemini: {
+    name: 'Google Gemini（Veo）',
+    models: ['veo-3.1-fast-generate-preview', 'veo-3.1-generate-preview', 'veo-3.0-fast-generate-001', 'veo-2.0-generate-001'],
+    defaultBase: 'https://generativelanguage.googleapis.com/v1beta',
+    image2video: true,
+    hint: '用 Gemini API Key（与生图同一把）；Veo 按秒计费，账号需已开通视频生成权限',
+  },
   kling: {
     name: '可灵',
     models: ['kling-v2-6', 'kling-v2-5-turbo', 'kling-v1-6'],
@@ -68,6 +75,18 @@ export interface VideoResult {
 }
 
 const trimSlash = (s: string) => (s || '').trim().replace(/\/+$/, '')
+
+/** 某家厂商的视频模型候选：内置清单 + 用户加的池，去掉用户删掉的 */
+export function videoModelOptions(provider: VideoProviderId, cfg?: VideoModelConfig): string[] {
+  const hidden = cfg?.hidden ?? []
+  const out: string[] = []
+  for (const id of [...(VIDEO_META[provider]?.models ?? []), ...(cfg?.pool ?? [])]) {
+    if (!id || hidden.includes(id) || out.includes(id)) continue
+    out.push(id)
+  }
+  if (cfg?.model && !out.includes(cfg.model)) out.unshift(cfg.model)
+  return out
+}
 const stripDataUrl = (s: string) => s.replace(/^data:[^;]+;base64,/, '')
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -84,7 +103,7 @@ function providerCfg(config: ApiConfig, provider: VideoProviderId) {
   const base = trimSlash(p?.baseUrl || '') || meta.defaultBase
   const key = (p?.apiKey || '').trim()
   if (!key) throw new Error(`先在「系统环境设置」里填 ${meta.name} 的 API Key（与生图共用那一份）`)
-  const model = (config.videoModel?.[provider]?.model || '').trim() || meta.models[0]
+  const model = (config.videoModel?.[provider]?.model || '').trim() || videoModelOptions(provider, config.videoModel?.[provider])[0] || ''
   return { meta, base, key, model }
 }
 
@@ -157,6 +176,41 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
   if (!image && !meta.image2video) throw new Error(`${meta.name} 需要首帧图`)
 
   onProgress?.('已提交任务，等待厂商受理…')
+
+  if (provider === 'gemini') {
+    // Veo：Gemini API 的 long-running operation，比别家多一次「拿 operation」的轮询
+    const rawBase = trimSlash(base)
+    const gBase = /\/v1(beta)?$/.test(rawBase) ? rawBase : `${rawBase}/v1beta`
+    const imagePart = image
+      ? { bytesBase64Encoded: stripDataUrl(image), mimeType: image.match(/^data:(image\/[a-z+]+)/i)?.[1] || 'image/jpeg' }
+      : undefined
+    const sub = await postJson(
+      `${gBase}/models/${encodeURIComponent(model)}:predictLongRunning`,
+      {
+        instances: [{ prompt, ...(imagePart ? { image: imagePart } : {}) }],
+        parameters: { aspectRatio: ratio, resolution: '720p', personGeneration: 'allow_adult' },
+      },
+      { 'x-goog-api-key': key },
+      config,
+      signal,
+    )
+    const opName = String(sub?.name || '')
+    if (!opName) throw new Error(`Veo 没返回 operation：${sub?.error?.message || JSON.stringify(sub).slice(0, 160)}`)
+    const rawUrl = await poll(async () => {
+      const j = await getJson(`${gBase}/${opName}`, { 'x-goog-api-key': key }, config, signal)
+      if (j?.error) return { done: false, error: `Veo 失败：${j.error.message || '未知原因'}` }
+      if (!j?.done) return { done: false, wait: '生成中…' }
+      const samples = j?.response?.generateVideoResponse?.generatedSamples || j?.response?.generatedVideos || []
+      const uri = samples?.[0]?.video?.uri || samples?.[0]?.video?.videoBytes
+      if (!uri) return { done: false, error: 'Veo 完成了但没给出视频地址' }
+      return { done: true, url: String(uri) }
+    }, onProgress, signal)
+    // 文件地址不带 Key 打不开，这里补上（只在本机使用）
+    const url = /^https?:/.test(rawUrl) && !/[?&]key=/.test(rawUrl)
+      ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`
+      : rawUrl
+    return { url, taskId: opName, provider, model }
+  }
 
   if (provider === 'kling') {
     const auth = await klingAuthHeader(key)
