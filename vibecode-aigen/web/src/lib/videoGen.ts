@@ -201,8 +201,27 @@ export function snapDuration(provider: VideoProviderId, seconds: number): number
 }
 
 /** 生成一段视频，返回成片 URL（厂商临时地址，建议立刻下载） */
-export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
-  const { config, provider, signal, onProgress } = p
+/** 记住每家「上一次真正成功的视频型号」：账号权限不同，不必每次都先撞 403 */
+const LAST_GOOD_KEY = 'aigen_last_good_video_model_v1'
+function lastGoodModel(provider: VideoProviderId): string {
+  try {
+    const m = JSON.parse(localStorage.getItem(LAST_GOOD_KEY) || '{}')
+    return String(m?.[provider] || '')
+  } catch {
+    return ''
+  }
+}
+function rememberGoodModel(provider: VideoProviderId, model: string): void {
+  try {
+    const m = JSON.parse(localStorage.getItem(LAST_GOOD_KEY) || '{}')
+    m[provider] = model
+    localStorage.setItem(LAST_GOOD_KEY, JSON.stringify(m))
+  } catch {
+    /* localStorage 不可用时静默跳过 */
+  }
+}
+
+export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {  const { config, provider, signal, onProgress } = p
   const { meta, base, key, model } = providerCfg(config, provider)
   const prompt = (p.prompt || '').trim() || '镜头缓缓推进，人物轻微呼吸与转头，画面稳定，光线自然'
   /** 界面给 5/10/15 三档，原值发给模型；某家只认固定档位时取最接近的那一档 */
@@ -212,6 +231,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
   if (!image && !meta.image2video) throw new Error(`${meta.name} 需要首帧图`)
 
   onProgress?.('已提交任务，等待厂商受理…')
+  const remembered = lastGoodModel(provider)
 
   if (provider === 'gemini') {
     // Veo：Gemini API 的 long-running operation，比别家多一次「拿 operation」的轮询
@@ -223,6 +243,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
     // 不同账号/地区可用的 Veo 型号不一样，404 就换下一个型号再试
     const candidates = Array.from(
       new Set([
+        remembered,
         model,
         'veo-3.1-fast-generate-preview',
         'veo-3.1-generate-preview',
@@ -277,6 +298,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
     const url = /^https?:/.test(rawUrl) && !/[?&]key=/.test(rawUrl)
       ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`
       : rawUrl
+    rememberGoodModel(provider, usedModel)
     return { url, taskId: opName, provider, model: usedModel }
   }
 
@@ -338,6 +360,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
     // 方舟账号能用的 Seedance 型号因开通情况而异：403 AccessDenied / 404 NotFound 就换下一个再试
     const candidates = Array.from(
       new Set([
+        remembered,
         model,
         'doubao-seedance-2-0-260128',
         'doubao-seedance-2-5-flash-261115',
@@ -376,6 +399,7 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {
       if (st === 'failed') return { done: false, error: `Seedance 失败：${j?.error?.message || '未知原因'}` }
       return { done: false, wait: st === 'queued' ? '排队中…' : `生成中… ${j?.progress ?? ''}` }
     }, onProgress, signal)
+    rememberGoodModel(provider, usedModel)
     return { url, taskId, provider, model: usedModel }
   }
 
