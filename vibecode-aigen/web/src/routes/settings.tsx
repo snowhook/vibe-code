@@ -23,7 +23,7 @@ import { detectComfyUi, PROVIDER_META, TEXT_MODEL_META } from '@/services/aiGene
 import { useStudio } from '@/store/studioStore'
 import { clearGlobalFolder, globalFolderName, pickGlobalFolder } from '@/lib/projectFolder'
 import type { CustomModelPreset, CustomModelProtocol, ImagePassMode, ImageProviderId, ProviderEndpointConfig, TextModelProviderId, VideoModelConfig, VideoProviderId } from '@/types/gallery'
-import { VIDEO_META, VIDEO_PROVIDER_IDS, videoModelOptions } from '@/lib/videoGen'
+import { VIDEO_META, VIDEO_PROVIDER_IDS, isVideoModelId, videoModelOptions } from '@/lib/videoGen'
 import { ComfyConnectionStatus } from '@/components/studio/ComfyConnectionStatus'
 import { COMFY_CONNECTION_LABELS } from '@/store/useComfyConnection'
 
@@ -292,8 +292,10 @@ function SettingsPage() {
                 {(() => {
                   const opts: { value: string; label: string }[] = []
                   const hiddenIds = pCfg.hiddenModels ?? []
-                  for (const m of liveModels[pid] || []) if (!hiddenIds.includes(m.value) && !opts.some((o) => o.value === m.value)) opts.push(m)
-                  for (const m of meta.models) if (!hiddenIds.includes(m.value) && !opts.some((o) => o.value === m.value)) opts.push(m)
+                  // 视频模型（Veo、Seedance…）不进「图片模型」清单，归视频那一栏去管
+                  const isVid = (id: string) => VIDEO_PROVIDER_IDS.includes(pid as VideoProviderId) && isVideoModelId(pid as VideoProviderId, id)
+                  for (const m of liveModels[pid] || []) if (!hiddenIds.includes(m.value) && !isVid(m.value) && !opts.some((o) => o.value === m.value)) opts.push(m)
+                  for (const m of meta.models) if (!hiddenIds.includes(m.value) && !isVid(m.value) && !opts.some((o) => o.value === m.value)) opts.push(m)
                   if (!opts.some((o) => o.value === 'custom')) opts.push({ value: 'custom', label: '✏️ 手动填写模型 ID…' })
                   if (pCfg.model && pCfg.model !== 'custom' && !opts.some((o) => o.value === pCfg.model)) opts.unshift({ value: pCfg.model, label: pCfg.model })
                   return opts.map((m) => (
@@ -321,7 +323,7 @@ function SettingsPage() {
         {pid !== 'comfyui' && modelKind === 'image' && (() => {
           const pool = pCfg.modelPool ?? []
           const hidden = pCfg.hiddenModels ?? []
-          const visible = (id: string) => !hidden.includes(id)
+          const visible = (id: string) => !hidden.includes(id) && !(VIDEO_PROVIDER_IDS.includes(pid as VideoProviderId) && isVideoModelId(pid as VideoProviderId, id))
           const cand: { value: string; label: string }[] = []
           for (const m of liveModels[pid] || []) if (visible(m.value) && !cand.some((o) => o.value === m.value)) cand.push(m)
           for (const m of meta.models) if (m.value !== 'custom' && visible(m.value) && !cand.some((o) => o.value === m.value)) cand.push(m)
@@ -515,6 +517,7 @@ function VideoModelField({ provider }: { provider: VideoProviderId }) {
   const { apiConfig, updateApiConfig } = useStudio()
   const vm = apiConfig.videoModel
   const cur = vm[provider] || { model: '' }
+  const [busy, setBusy] = useState(false)
   const meta = VIDEO_META[provider]
   const list = videoModelOptions(provider, cur)
   const patch = (p: Partial<VideoModelConfig>) =>
@@ -528,11 +531,50 @@ function VideoModelField({ provider }: { provider: VideoProviderId }) {
     toast.success(`已移除视频模型：${id}`)
   }
 
+  /** 从厂商的「模型清单」里挑出视频那几个（拉不到就直说，别装作成功） */
+  const refresh = async () => {
+    const cfg = apiConfig.providers[provider]
+    setBusy(true)
+    try {
+      const j = await probeProvider(provider, {
+        apiKey: (cfg?.apiKey || '').trim(),
+        baseUrl: (cfg?.baseUrl || '').trim(),
+        want: 'models',
+      })
+      const ids = (j.models || []).map((m) => String(m.id || '').replace(/^models\//, '')).filter(Boolean)
+      const vid = ids.filter((id) => isVideoModelId(provider, id))
+      if (!vid.length) {
+        const why = ids.length
+          ? `返回的 ${ids.length} 个模型里没有视频模型`
+          : j.error || '这家没有公开的模型清单接口'
+        toast.error(`无法自动刷新清单：${why}。请用下方输入框手工添加模型 ID`, { duration: 8000 })
+        return
+      }
+      const nextPool = [...new Set([...(cur.pool ?? []), ...vid])]
+      const nextHidden = (cur.hidden ?? []).filter((x) => !vid.includes(x))
+      patch({ pool: nextPool, hidden: nextHidden, ...(cur.model ? {} : { model: vid[0] }) })
+      toast.success(`已拉到 ${vid.length} 个视频模型（清单共 ${ids.length} 个）`, { duration: 6000 })
+    } catch (e) {
+      toast.error(`无法自动刷新清单：${String((e as Error)?.message ?? e)}。请手工添加模型 ID`, { duration: 8000 })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Field
       label="视频模型"
       hint={`${meta.hint}；⭐=当前用这个（综合画布「生成视频」就调它），×=从列表删掉，下面可自己加模型 ID`}
     >
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={busy} onClick={() => void refresh()}>
+          <RefreshCwIcon className={`size-3.5 ${busy ? 'animate-spin' : ''}`} />
+          {busy ? '拉取中…' : '刷新模型清单'}
+        </Button>
+        <span className="text-[11px] text-muted-foreground">
+          从「{meta.name}」的模型清单里自动挑出视频模型；拉不到就手工加
+        </span>
+      </div>
       <div className="flex max-h-40 flex-wrap items-center gap-1.5 overflow-y-auto rounded-lg border bg-muted/30 p-2.5">
         {list.map((id) => {
           const isDefault = (cur.model || '') === id || (!cur.model && list[0] === id)

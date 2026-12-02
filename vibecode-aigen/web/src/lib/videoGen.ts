@@ -76,6 +76,20 @@ export interface VideoResult {
 
 const trimSlash = (s: string) => (s || '').trim().replace(/\/+$/, '')
 
+/** 各家视频模型 ID 长什么样：用来从「模型清单」里挑出视频那几个，也用来把生图池里的视频模型剔掉 */
+const VIDEO_ID_HINT: Record<VideoProviderId, RegExp> = {
+  gemini: /veo/i,
+  kling: /(video|i2v|t2v|kling-v\d)/i,
+  qwen: /(wan.*(i2v|t2v|video)|video-synthesis|wanx.*video)/i,
+  doubao: /seedance/i,
+  minimax: /(hailuo|video)/i,
+}
+
+export function isVideoModelId(provider: VideoProviderId, rawId: string): boolean {
+  const id = String(rawId || '').replace(/^models\//, '')
+  return VIDEO_ID_HINT[provider]?.test(id) ?? false
+}
+
 /** 某家厂商的视频模型候选：内置清单 + 用户加的池，去掉用户删掉的 */
 export function videoModelOptions(provider: VideoProviderId, cfg?: VideoModelConfig): string[] {
   const hidden = cfg?.hidden ?? []
