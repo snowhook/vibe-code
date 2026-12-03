@@ -308,6 +308,12 @@ export const TEXT_MODEL_META: Record<TextModelProviderId, { name: string; baseUr
     // 2026-11: 2.5-flash / 2.5-pro / 2.0-flash 已对新增用户下线，官方提示改用 3.8-flash / 3.1-pro-preview
     models: ['gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-4-neon'],
   },
+  minimax: {
+    name: 'MiniMax 海螺',
+    baseUrl: 'https://api.minimaxi.com/v1',
+    // OpenAI 兼容 /chat/completions；M2.7 及更早已下线（404 model no longer available）
+    models: ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3'],
+  },
 }
 
 /**
@@ -327,18 +333,18 @@ async function callTextModel(system: string, user: string, config: ApiConfig, si
   const active: TextModelProviderId = config.textModel?.active || 'qwen'
   const meta = TEXT_MODEL_META[active]
   const entry = config.textModel?.[active] || { baseUrl: '', apiKey: '', model: '' }
-  // 千问留空时沿用生图通道（「阿里云百炼 Qwen」）的地址与 Key，避免两处重复填
+  // 千问 / MiniMax 留空时沿用生图通道的地址与 Key，避免两处重复填
   const baseUrl =
     (entry.baseUrl || '').trim() ||
-    (active === 'qwen' ? (config.providers.qwen?.baseUrl || '').trim() : '') ||
+    (active === 'qwen' || active === 'minimax' ? (config.providers[active]?.baseUrl || '').trim() : '') ||
     meta.baseUrl
   const apiKey =
     sanitizeApiKey(entry.apiKey) ||
-    (active === 'qwen' ? sanitizeApiKey(config.providers.qwen?.apiKey) : '')
+    (active === 'qwen' || active === 'minimax' ? sanitizeApiKey(config.providers[active]?.apiKey) : '')
   if (!apiKey) {
     throw new Error(
-      active === 'qwen'
-        ? '请先在设置页填写「阿里云百炼 Qwen」或「文本模型 → 千问」的 API Key'
+      active === 'qwen' || active === 'minimax'
+        ? `请先在设置页填写「${meta.name}」生图通道或「文本模型 → ${meta.name}」的 API Key`
         : `请先在设置页「文本模型 → ${meta.name}」里填写 API Key`
     )
   }

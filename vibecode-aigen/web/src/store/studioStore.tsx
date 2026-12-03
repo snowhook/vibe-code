@@ -188,6 +188,7 @@ const DEFAULT_API_CONFIG: ApiConfig = {
       apiKey: '',
       model: 'gemini-3.8-flash',
     },
+    minimax: { baseUrl: 'https://api.minimaxi.com/v1', apiKey: '', model: 'MiniMax-M4' },
   },
   videoModel: {
     active: 'kling',
@@ -310,6 +311,7 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
         ...obj.textModel?.google,
         model: migrateGoogleTextModel(obj.textModel?.google?.model),
       },
+      minimax: { ...DEFAULT_API_CONFIG.textModel.minimax, ...obj.textModel?.minimax },
     },
     videoModel: {
       ...DEFAULT_API_CONFIG.videoModel,

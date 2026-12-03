@@ -510,7 +510,7 @@ function SettingsPage() {
 /** 归一化：只留字母数字和汉字，用来把「Kling image 3.0」「可灵 图片3.0」这类叫法折成同一个键 */
 const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '')
 
-const TEXT_PROVIDERS: TextModelProviderId[] = ['qwen', 'deepseek', 'google']
+const TEXT_PROVIDERS: TextModelProviderId[] = ['qwen', 'deepseek', 'google', 'minimax']
 
 /** 某厂商卡里的「视频模型」字段：内置清单 + 自己加的 + 可删（删了记进 hidden），⭐=当前用哪个 */
 function VideoModelField({ provider }: { provider: VideoProviderId }) {

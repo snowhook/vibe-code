@@ -277,7 +277,7 @@ export interface KlingParams {
 }
 
 /** 「AI 出提示词」可用的文本模型厂商（与生图厂商独立） */
-export type TextModelProviderId = 'qwen' | 'deepseek' | 'google'
+export type TextModelProviderId = 'qwen' | 'deepseek' | 'google' | 'minimax'
 
 export interface TextModelConfig {
   /** 留空 = 用该厂商默认地址（千问留空还会沿用生图通道的地址与 Key） */
@@ -292,6 +292,7 @@ export interface TextModelSettings {
   qwen: TextModelConfig
   deepseek: TextModelConfig
   google: TextModelConfig
+  minimax: TextModelConfig
 }
 
 /** 视频生成厂商：与生图同一张卡、同一份 Key，只把「视频模型」单独选 */

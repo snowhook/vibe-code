@@ -136,8 +136,8 @@ export function CustomStudio({ fixedMode }: { fixedMode: 'free' | 'structured' }
   const [textPid, setTextPid] = useState<TextModelProviderId | null>(null)
   const textPidEffective = textPid || apiConfig.textModel.active
   const textModelFilled = (p: TextModelProviderId) =>
-    p === 'qwen'
-      ? Boolean(apiConfig.textModel.qwen.apiKey.trim() || apiConfig.providers.qwen.apiKey.trim())
+    p === 'qwen' || p === 'minimax'
+      ? Boolean(apiConfig.textModel[p].apiKey.trim() || apiConfig.providers[p].apiKey.trim())
       : Boolean(apiConfig.textModel[p].apiKey.trim())
   const finalPrompt = mode === 'free' ? freePrompt.trim() : (aiPrompt.trim() || structured.prompt)
   const finalNegative = mode === 'free' ? '' : structured.negative
@@ -384,7 +384,7 @@ export function CustomStudio({ fixedMode }: { fixedMode: 'free' | 'structured' }
                     className="h-7 max-w-[13rem] rounded-[2px] border border-border bg-background px-1.5 text-[11px] text-foreground"
                   >
                     <option value="">默认 · {TEXT_MODEL_META[apiConfig.textModel.active].name}</option>
-                    {(['qwen', 'deepseek', 'google'] as TextModelProviderId[]).map((p) => (
+                    {(['qwen', 'deepseek', 'google', 'minimax'] as TextModelProviderId[]).map((p) => (
                       <option key={p} value={p}>
                         {TEXT_MODEL_META[p].name}
                         {textModelFilled(p) ? '' : '（未配置）'}
