@@ -123,7 +123,17 @@ function providerCfg(config: ApiConfig, provider: VideoProviderId) {
   const base = trimSlash(p?.baseUrl || '') || meta.defaultBase
   const key = (p?.apiKey || '').trim()
   if (!key) throw new Error(`先在「系统环境设置」里填 ${meta.name} 的 API Key（与生图共用那一份）`)
-  const model = (config.videoModel?.[provider]?.model || '').trim() || videoModelOptions(provider, config.videoModel?.[provider])[0] || ''
+  const cfg = config.videoModel?.[provider]
+  const chosen = (cfg?.model || '').trim()
+  // 视频模型栏里可能留着生图型号（如 MiniMax-H3 是图片模型），不能拿它打视频接口
+  const usable = videoModelOptions(provider, cfg).filter((m) => isVideoModelId(provider, m))
+  const model = chosen && isVideoModelId(provider, chosen) ? chosen : usable[0] || ''
+  if (!model) {
+    throw new Error(
+      `「${meta.name}」没有可用的视频模型：当前填的是 ${chosen || '（空）'}，不在视频型号清单里。` +
+        `请到「系统环境设置 → ${meta.name} → 视频模型」里换一个（可用：${meta.models.join(' / ')}）`,
+    )
+  }
   return { meta, base, key, model }
 }
 
@@ -419,7 +429,18 @@ export async function generateVideo(p: VideoGenParams): Promise<VideoResult> {  
   )
   const baseResp = sub?.base_resp
   const taskId = String(sub?.task_id || '')
-  if (!taskId) throw new Error(`海螺没返回 task_id：${baseResp?.status_msg || JSON.stringify(sub).slice(0, 160)}`)
+  if (!taskId) {
+    const msg = String(baseResp?.status_msg || JSON.stringify(sub || {}).slice(0, 160))
+    const hint =
+      baseResp?.status_code === 2013
+        ? '（这个型号不能用于视频生成，换成 MiniMax-Hailuo-02 / MiniMax-Hailuo-2.3 / T2V-01）'
+        : baseResp?.status_code === 1004
+          ? '（Key 被拒：确认填的是 MiniMax 控制台的 API Key）'
+          : baseResp?.status_code === 1008
+            ? '（余额或额度不足）'
+            : ''
+    throw new Error(`海螺没返回 task_id（code=${baseResp?.status_code ?? '-'}）：${msg}${hint}`)
+  }
   const url = await poll(async () => {
     const q = await getJson(`${base}/query/video_generation?task_id=${encodeURIComponent(taskId)}`, { Authorization: `Bearer ${key}` }, config, signal)
     const st = String(q?.status || '')
