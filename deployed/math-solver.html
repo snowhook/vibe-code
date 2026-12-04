@@ -108,6 +108,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .answer-box{background:var(--field);border-left:3px solid var(--green);border-radius:8px;
   padding:14px 16px;margin:12px 0;font-size:15px}
 .answer-box b{color:var(--green)}
+.vcfg-status{font-size:14px;color:var(--sub);margin-bottom:12px;padding:10px 14px;border-radius:8px;background:var(--field)}
+.vfl{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+.vfl input{width:100%;margin-top:4px}
+.stylegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:10px}
+.stylecard{border:2px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--field);transition:border-color .15s,transform .15s}
+.stylecard:hover{transform:translateY(-2px)}
+.stylecard.sel{border-color:var(--gold)}
+.stylecard video{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.stylecard .sname{padding:9px 12px;font-size:13px;color:var(--sub)}
+.stylecard.sel .sname{color:var(--txt);font-weight:600}
+.vbadge{display:inline-block;font-size:12px;padding:4px 10px;border-radius:14px;margin:2px 0 8px;line-height:1.5}
+.vbadge.pass{background:var(--field);color:var(--green);border:1px solid var(--green)}
+.vbadge.fail{background:var(--field);color:var(--gold,#b8860b);border:1px solid var(--gold,#daa520)}
+.vbadge.skip{display:none}
 .summary{color:var(--sub);font-size:14px;line-height:1.7;margin:10px 0}
 .step{border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
 .step-h{background:var(--steph);padding:12px 16px;font-size:14px;font-weight:700;color:var(--gold);
@@ -256,9 +270,50 @@ footer{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
       <div class="tip">③ 对解答满意后，可生成解说动画并保存 HTML 存档。<b style="color:var(--bar-em)">注意：只有点「保存为 HTML」的记录才会进入历史档案</b>，未存档的 7 天后自动清理。</div>
       <span style="font-size:13px;color:var(--sub);white-space:nowrap">🎙 配音音色</span>
       <select id="voice-sel" style="width:auto;max-width:250px" title="选择动画配音音色（可随时更换后重新生成）"></select>
+      <span style="font-size:13px;color:var(--sub);white-space:nowrap">🧑‍🏫 板书风格</span>
+      <select id="style-sel" style="width:auto;max-width:190px" title="动画板书视觉风格（换风格后重新生成即生效）" onchange="saveStylePref()">
+        <option value="chalk">粉笔黑板（默认）</option>
+        <option value="lab">几何实验室</option>
+        <option value="whiteboard">白板马克笔</option>
+        <option value="notebook">方格笔记本</option>
+      </select>
+      <button class="btn ghost sm" onclick="toggleStylePrev()" aria-expanded="false" title="看四种风格的实际效果再选">👁 风格示例</button>
+      <button class="btn ghost sm" onclick="toggleVoiceCfg()" aria-expanded="false" title="配置豆包语音 Key（词级同步）">🔊 语音服务</button>
       <button class="btn gold" id="btn-anim" onclick="startAnim()">🎬 生成动画</button>
       <button class="btn green" id="btn-export" onclick="exportHtml()">💾 保存为 HTML</button>
       <button class="btn ghost" onclick="clearAll()">🧹 清除</button>
+    </div>
+
+    <div class="card hidden" id="style-prev">
+      <h2>板书风格示例 <span style="color:var(--sub);font-weight:400;font-size:13px">（同一道题四种风格，点卡片选中）</span></h2>
+      <div class="stylegrid">
+        <div class="stylecard" data-style="chalk" onclick="pickStyle('chalk')"><video src="/math-assets/style-chalk.mp4" poster="/math-assets/poster-chalk.jpg" muted loop playsinline preload="metadata"></video><div class="sname">🖍️ 粉笔黑板 · 经典课堂感</div></div>
+        <div class="stylecard" data-style="lab" onclick="pickStyle('lab')"><video src="/math-assets/style-lab.mp4" poster="/math-assets/poster-lab.jpg" muted loop playsinline preload="metadata"></video><div class="sname">📐 几何实验室 · 蓝图网格</div></div>
+        <div class="stylecard" data-style="whiteboard" onclick="pickStyle('whiteboard')"><video src="/math-assets/style-whiteboard.mp4" poster="/math-assets/poster-whiteboard.jpg" muted loop playsinline preload="metadata"></video><div class="sname">🖊️ 白板马克笔 · 明亮清爽</div></div>
+        <div class="stylecard" data-style="notebook" onclick="pickStyle('notebook')"><video src="/math-assets/style-notebook.mp4" poster="/math-assets/poster-notebook.jpg" muted loop playsinline preload="metadata"></video><div class="sname">📓 方格笔记本 · 手账质感</div></div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="voice-cfg">
+      <h2>🔊 语音服务配置 <span style="color:var(--sub);font-weight:400;font-size:13px">（豆包 2.0 返回逐字时间戳 → 字幕卡拉OK点亮 + 板书书写对齐读音）</span></h2>
+      <div class="vcfg-status" id="vcStatus">读取配置…</div>
+      <div class="vcfg-form">
+        <label class="vfl" for="vcKey">豆包语音 API Key
+          <input type="password" id="vcKey" placeholder="保存后只存服务器本地（0600），不回显" autocomplete="off">
+        </label>
+        <label class="vfl" for="vcVoice">音色 id（火山控制台 2.0 音色列表复制）
+          <input type="text" id="vcVoice" placeholder="zh_male_youyoujunzi_uranus_bigtts">
+        </label>
+        <label class="vfl" for="vcRes">资源版本
+          <select id="vcRes" style="width:auto"><option value="seed-tts-2.0">seed-tts-2.0（2.0 音色）</option><option value="seed-tts-1.0">seed-tts-1.0（1.0 音色）</option></select>
+        </label>
+        <div class="row" style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn solid sm" id="vcSaveBtn" onclick="saveVoiceCfg()">保存</button>
+          <button class="btn ghost sm" onclick="clearVoiceCfg()">清除 Key</button>
+        </div>
+        <div class="hint" style="font-size:12px;color:var(--sub);margin-top:8px">获取途径：火山引擎控制台 → 语音技术 → 开通「豆包语音合成模型 2.0」→ 创建 API Key。保存后配音下拉里会出现「豆包 2.0 · 词级同步」选项。</div>
+        <div class="hint" id="vcMsg" role="status" style="font-size:13px;margin-top:6px"></div>
+      </div>
     </div>
 
     <div class="card hidden" id="anim-card">
@@ -284,6 +339,13 @@ footer{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
       <div class="tip">继续操作这道题</div>
       <span style="font-size:13px;color:var(--sub);white-space:nowrap">🎙 配音音色</span>
       <select id="hist-voice-sel" style="width:auto;max-width:250px" title="选择动画配音音色（换音色后点「生成/重做动画」即可）"></select>
+      <span style="font-size:13px;color:var(--sub);white-space:nowrap">🧑‍🏫 板书风格</span>
+      <select id="hist-style-sel" style="width:auto;max-width:190px" title="动画板书视觉风格" onchange="saveStylePref()">
+        <option value="chalk">粉笔黑板（默认）</option>
+        <option value="lab">几何实验室</option>
+        <option value="whiteboard">白板马克笔</option>
+        <option value="notebook">方格笔记本</option>
+      </select>
       <button class="btn gold" id="hist-btn-anim" onclick="startAnim(window.__histRid)">🎬 生成/重做动画</button>
       <button class="btn green" onclick="exportHtml(window.__histRid)">💾 保存为 HTML</button>
     </div>
@@ -304,6 +366,79 @@ const elapsedTimers = {}, elapsedT0 = {};
 
 /* 配音选项：页面加载时拉取一次，填充两个下拉框；记住上次选的音色 */
 const VOICE_PREF_KEY = 'math_voice_pref';
+const STYLE_PREF_KEY = 'math_style_pref';
+const STYLE_OPTS = ['chalk','lab','whiteboard','notebook'];
+function loadStylePref(){
+  let pref = 'chalk';
+  try{ pref = localStorage.getItem(STYLE_PREF_KEY) || 'chalk'; }catch(e){}
+  if(STYLE_OPTS.indexOf(pref) < 0) pref = 'chalk';
+  for(const sel of ['style-sel','hist-style-sel']){ const el=$(sel); if(el) el.value = pref; }
+  markStyleCard(pref);
+}
+function saveStylePref(){
+  const v = ($('style-sel') && $('style-sel').value) || ($('hist-style-sel') && $('hist-style-sel').value) || 'chalk';
+  try{ localStorage.setItem(STYLE_PREF_KEY, v); }catch(e){}
+  for(const sel of ['style-sel','hist-style-sel']){ const el=$(sel); if(el) el.value = v; }
+  markStyleCard(v);
+}
+function markStyleCard(v){
+  document.querySelectorAll('.stylecard').forEach(c => c.classList.toggle('sel', c.dataset.style === v));
+}
+function pickStyle(v){
+  const el = $('style-sel'); if(el) el.value = v;
+  saveStylePref();
+}
+function toggleStylePrev(){
+  const p = $('style-prev');
+  const on = p.classList.toggle('hidden');
+  const btn = document.querySelector('[onclick="toggleStylePrev()"]');
+  if(btn) btn.setAttribute('aria-expanded', String(!on));
+  if(!on){
+    p.querySelectorAll('video').forEach(v => {
+      v.onmouseenter = () => v.play().catch(()=>{});
+      v.onmouseleave = () => { v.pause(); v.currentTime = 0; };
+    });
+  }
+}
+function toggleVoiceCfg(){
+  const p = $('voice-cfg');
+  const on = p.classList.toggle('hidden');
+  const btn = document.querySelector('[onclick="toggleVoiceCfg()"]');
+  if(btn) btn.setAttribute('aria-expanded', String(!on));
+  if(!on) loadVoiceCfg();
+}
+async function loadVoiceCfg(){
+  try{
+    const d = await (await fetch('/api/math/config')).json();
+    const db = d.doubao || {};
+    $('vcStatus').innerHTML = db.hasKey
+      ? '✅ 豆包 Key 已配置（' + esc(db.keyMask || '') + '）· 音色 ' + esc(db.voice || '') + ' · ' + esc(db.resourceId || '')
+      : '⚪ 尚未配置豆包 Key —— 配置后配音选项里出现「豆包 2.0 · 词级同步」';
+    if(db.voice) $('vcVoice').placeholder = db.voice;
+    if(db.resourceId) $('vcRes').value = db.resourceId;
+    $('vcKey').value = '';
+    $('vcKey').placeholder = db.hasKey ? '留空 = 保持原 Key 不变' : '粘贴你的豆包语音 API Key';
+  }catch(e){ $('vcStatus').textContent = '配置读取失败' }
+}
+async function saveVoiceCfg(){
+  const btn = $('vcSaveBtn'); btn.disabled = true; btn.textContent = '保存中…';
+  $('vcMsg').textContent = '';
+  const r = await api('/api/math/config/doubao', {
+    apiKey: $('vcKey').value.trim(), voice: $('vcVoice').value.trim(), resourceId: $('vcRes').value});
+  btn.disabled = false; btn.textContent = '保存';
+  if(!r.ok){ $('vcMsg').innerHTML = '<span style="color:var(--red)">❌ ' + esc(r.error || '保存失败') + '</span>'; return }
+  $('vcMsg').innerHTML = '<span style="color:var(--green)">✅ 已保存</span>';
+  await loadVoiceCfg(); await loadVoices();
+}
+async function clearVoiceCfg(){
+  if(!confirm('清除豆包 Key？词级同步选项会从配音下拉消失。')) return;
+  const r = await api('/api/math/config/doubao/clear', {});
+  if(r.ok){ $('vcMsg').innerHTML = '<span style="color:var(--green)">已清除</span>'; await loadVoiceCfg(); await loadVoices(); }
+}
+function pickedStyle(){
+  const el = $('style-sel') || $('hist-style-sel');
+  return (el && STYLE_OPTS.indexOf(el.value) >= 0) ? el.value : 'chalk';
+}
 async function loadVoices(){
   const r = await api('/api/math/voices');
   if(!r.ok || !r.options) return;
@@ -508,6 +643,9 @@ function renderSolution(el, rec, opts){
   h += '<details style="margin:8px 0"'+(opts.openProblem?' open':'')+'><summary style="cursor:pointer;color:var(--sub);font-size:13px">查看题目原文'+(rec.note?'（含备注）':'')+'</summary><div class="problem-box">'+esc(rec.problem)+'</div></details>';
   if(rec.image_url) h += '<img src="'+rec.image_url+'" style="max-width:300px;border-radius:8px;margin:6px 0;display:block" alt="题目图片">';
   h += '<div class="answer-box"><b>✅ 最终答案：</b><span class="tex">'+esc(sol.answer||'—')+'</span></div>';
+  var v = sol.verify||{};
+  if(v.status==='pass') h += '<div class="vbadge pass">🧮 sympy 独立复算通过</div>';
+  else if(v.status==='fail') h += '<div class="vbadge fail" title="'+esc(v.note||'')+'">⚠️ 机器复算存疑：'+esc((v.note||'').slice(0,60))+'，建议对话纠偏核对</div>';
   if(sol.summary) h += '<div class="summary">💡 <b style="color:var(--txt)">思路：</b><span class="tex">'+esc(sol.summary)+'</span></div>';
   h += '<h2 style="font-size:15px;color:var(--gold);margin:18px 0 6px">📖 详细解答</h2>';
   (sol.steps||[]).forEach((st,i) => {
@@ -626,7 +764,7 @@ async function startAnim(id){
   card.scrollIntoView({behavior:motionOK()?'smooth':'auto'});
   if(!id) setBtn('btn-anim', true, '生成中…');
   const voice = pickedVoice(id ? 'hist-voice-sel' : 'voice-sel');
-  const r = await api('/api/math/animate', {id: rid, voice});
+  const r = await api('/api/math/animate', {id: rid, voice, style: pickedStyle()});
   if(!r.ok){
     stopElapsed('anim');
     body.innerHTML = '<div style="color:var(--red);font-size:13px">启动失败：'+esc(r.error||'')+'</div>';
@@ -761,7 +899,7 @@ function setBtn(id, busy, text){
   b.innerHTML = busy && !text.includes('…') ? '<span class="spin"></span> '+text : text;
 }
 window.addEventListener('beforeunload', stopPoll);
-loadVoices();
+loadVoices();loadStylePref();
 </script>
 <!-- wb-auth-guard:start -->
 <script>

@@ -17,9 +17,19 @@ import subprocess
 import urllib.request
 import urllib.error
 
+try:
+    import math_verify
+except ImportError:
+    math_verify = None
+
+try:
+    import math_config
+except ImportError:
+    math_config = None
+
 CONFIG_PATH = os.path.expanduser('~/.openclaw/openclaw.json')
 PROVIDER = 'qwenTokenPersonalProvider'
-TEXT_MODEL = 'qwen3.8-max-preview'   # 解题（质量优先）
+TEXT_MODEL = 'qwen3.8-flash'         # 解题（2026-11-26 用户指定切换；原 qwen3.8-max-preview 偶发 >240s 挂死）
 VL_MODEL = 'qwen3.7-plus'            # 看图解题/重读图（推理质量优先）
 OCR_MODEL = 'qwen3.6-flash'          # 纯 OCR 识别（实测 2.3s vs plus 6.2s，准确率相当）
 TIMEOUT = 240
@@ -40,6 +50,14 @@ ALI_TTS_URL = 'https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/services/a
 ALI_TTS_MODEL = 'qwen-audio-3.0-tts-plus'
 HEYGEN_TTS_URL = 'https://api.heygen.com/v3/voices/speech'
 HEYGEN_DEFAULT_VOICE = 'a804d35f49a84e1d8a40bd10d5c8e4ee'   # 用户在 HeyGen 自建的音色
+DOUBAO_TTS_URL = 'https://openspeech.bytedance.com/api/v3/tts/unidirectional'
+
+
+def _doubao_tts_cfg():
+    if math_config is None:
+        return None
+    d = math_config.get_doubao()
+    return d if d.get('apiKey') else None
 # 已逐个实测可用（Plus 模型）；其余 longan* 音色在该模型上会返回 411 Engine error
 ALI_VOICES = [
     ('longanlingxin', '龙安灵心 · 知心温暖（女声）'),
@@ -67,7 +85,9 @@ def _get_api_key():
 
 
 def _call_llm(system_prompt, user_content, model=None, temperature=0.4, max_tokens=8000):
-    """user_content: str 或 VL 消息 content 列表"""
+    """user_content: str 或 VL 消息 content 列表
+    超时/连接错误自动重试 1 次（2026-11-26：qwen3.8-max-preview 偶发静默 >240s，
+    实测简单题正常仅 4s，属上游抖动；HTTPError 不重试直接抛）"""
     url, key = _get_api_key()
     body = json.dumps({
         'model': model or TEXT_MODEL,
@@ -78,13 +98,23 @@ def _call_llm(system_prompt, user_content, model=None, temperature=0.4, max_toke
         'temperature': temperature,
         'max_tokens': max_tokens,
     }, ensure_ascii=False).encode('utf-8')
-    req = urllib.request.Request(url, data=body, method='POST', headers={
-        'Content-Type': 'application/json',
-        'Authorization': 'Bea' + 'rer ' + key,
-    })
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        data = json.loads(resp.read().decode('utf-8'))
-    return data['choices'][0]['message']['content']
+    last_err = None
+    for attempt in (1, 2):
+        try:
+            req = urllib.request.Request(url, data=body, method='POST', headers={
+                'Content-Type': 'application/json',
+                'Authorization': 'Bea' + 'rer ' + key,
+            })
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            return data['choices'][0]['message']['content']
+        except urllib.error.HTTPError:
+            raise
+        except (TimeoutError, urllib.error.URLError) as e:
+            last_err = e
+            if attempt == 1:
+                time.sleep(2)
+    raise RuntimeError('模型服务响应超时（已自动重试 1 次），请稍后再试')
 
 
 # ─────────────────────────── TTS 配音 ───────────────────────────
@@ -129,6 +159,8 @@ def voice_options():
             opts.append({'kind': 'ali', 'voice': v, 'label': '🤖 阿里AI · ' + lbl})
     if _heygen_api_key():
         opts.append({'kind': 'heygen', 'voice': HEYGEN_DEFAULT_VOICE, 'label': '🎤 HeyGen · 我的音色'})
+    if _doubao_tts_cfg():
+        opts.append({'kind': 'doubao', 'voice': '', 'label': '🎙️ 豆包 2.0 · 逐字时间戳（词级同步）'})
     return {'ok': True, 'options': opts}
 
 
@@ -164,6 +196,67 @@ def _tts_ali(text, voice, out_wav):
         raise RuntimeError('TTS 无音频返回: %s' % json.dumps(obj, ensure_ascii=False)[:200])
     _download(url, out_wav)
     return out_wav
+
+
+def _parse_doubao(body):
+    """HTTP chunked body：每行一个 JSON，data 里 base64 音频，sentence.words 里词级时间戳。"""
+    chunks, words = [], []
+    for line in body.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        code = j.get('code')
+        if code and code != 20000000:
+            raise RuntimeError('doubao error %s: %s' % (code, str(j.get('message'))[:150]))
+        if j.get('data'):
+            chunks.append(base64.b64decode(j['data']))
+        for w in (j.get('sentence') or {}).get('words') or []:
+            words.append({'w': w.get('word', ''), 's': w.get('startTime', 0), 'e': w.get('endTime', 0)})
+    if not chunks:
+        raise RuntimeError('doubao 未返回音频')
+    return b''.join(chunks), words
+
+
+def _tts_doubao(text, out_wav):
+    """豆包 seed-tts 2.0：mp3 落盘后转 wav（同管线格式），词级时间戳写 <out>.words.json。
+    返回 words 列表（毫秒，相对本段音频）。"""
+    cfg = _doubao_tts_cfg()
+    if not cfg:
+        raise RuntimeError('未配置豆包语音 Key')
+    body = json.dumps({'user': {'uid': 'vibecode-math'},
+                       'req_params': {'text': text, 'speaker': cfg.get('voice'),
+                                      'audio_params': {'format': 'mp3', 'sample_rate': 24000,
+                                                       'enable_subtitle': True}}},
+                      ensure_ascii=False).encode('utf-8')
+    req = urllib.request.Request(DOUBAO_TTS_URL, data=body, method='POST', headers={
+        'X-Api-Key': cfg['apiKey'],
+        'X-Api-Resource-Id': cfg.get('resourceId') or 'seed-tts-2.0',
+        'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            raw = resp.read().decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        raise RuntimeError('豆包 TTS HTTP %s: %s' % (e.code, e.read().decode('utf-8', 'ignore')[:200]))
+    audio, words = _parse_doubao(raw)
+    mp3 = out_wav + '.mp3'
+    with open(mp3, 'wb') as f:
+        f.write(audio)
+    subprocess.run([FFMPEG, '-y', '-v', 'error', '-i', mp3, '-ar', '44100', '-ac', '1', out_wav],
+                   check=True)
+    try:
+        os.remove(mp3)
+    except OSError:
+        pass
+    try:
+        with open(out_wav + '.words.json', 'w', encoding='utf-8') as f:
+            json.dump(words, f, ensure_ascii=False)
+    except OSError:
+        pass
+    return words
 
 
 def _tts_heygen(text, voice_id, out_wav):
@@ -207,7 +300,9 @@ def synthesize_voiceover(proj, scenes, voice):
     """逐场景合成配音 → proj/assets/voice/n*.wav；返回与 scenes 等长列表（无解说词为 None）"""
     kind = (voice or {}).get('kind')
     vname = (voice or {}).get('voice') or ''
-    if kind not in ('ali', 'heygen') or not vname:
+    if kind == 'doubao':
+        vname = 'doubao'   # 音色 id 由配置决定，voice 字段占位
+    if kind not in ('ali', 'heygen', 'doubao') or not vname:
         return [None] * len(scenes)
     vdir = os.path.join(proj, 'assets', 'voice')
     os.makedirs(vdir, exist_ok=True)
@@ -220,12 +315,21 @@ def synthesize_voiceover(proj, scenes, voice):
         p = os.path.join(vdir, 'n%d.wav' % i)
         if kind == 'heygen':
             _tts_heygen(text[:600], vname, p)
+        elif kind == 'doubao':
+            _tts_doubao(text[:600], p)
         else:
             _tts_ali(text[:600], vname, p)
         dur = _wav_duration(p)
         if not dur or dur < 0.5:
             raise RuntimeError('场景%d配音时长异常' % (i + 1))
-        out.append({'file': 'assets/voice/n%d.wav' % i, 'dur': round(dur, 2)})
+        item = {'file': 'assets/voice/n%d.wav' % i, 'dur': round(dur, 2)}
+        if kind == 'doubao':
+            try:
+                with open(p + '.words.json', encoding='utf-8') as f:
+                    item['words'] = json.load(f)
+            except (OSError, ValueError):
+                pass
+        out.append(item)
     return out
 
 
@@ -381,6 +485,65 @@ SOLVE_USER_TMPL = '''解下面这道题，输出 JSON：
 {problem}'''
 
 
+SELFCHK_SYS = ('你是一位严谨的数学教研员。一道题的解答被独立符号计算复核判定最终答案可能有误。'
+               '请重新逐行验算，找出错误。只输出严格 JSON。')
+SELFCHK_TMPL = '''题目：
+{problem}
+
+当前解答的最终答案：{answer}
+机器复算认为的真实答案：{real}
+
+请独立重算后输出 JSON：
+{{"agrees": true或false, "answer": "你最终确认的正确答案", "summary": "哪里错了/或为什么机器错了", "steps": [{{"heading": "第N步·动作短语", "detail": "详细讲解，LaTeX 行内公式用 \\(...\\)"}}]}}
+规则：若机器复算对，给出修正后的完整 steps（至少3步）；若你确认原答案对（机器脚本理解错题），agrees=false 并解释机器可能错在哪。'''
+
+
+def _verify_and_reconcile(rec):
+    """sympy 复核闸：pass/fail/skip 写入 solution.verify；fail 触发一次 LLM 自检对账。
+    全程兜底 try——复核是增强项，任何异常都不得影响 solve 主链路。"""
+    sol = rec.get('solution') or {}
+    subject = rec.get('subject') or ''
+    if math_verify is None or not sol.get('answer'):
+        return
+    try:
+        status, note = math_verify.verify(
+            _call_llm, rec.get('problem', ''), sol.get('answer', ''),
+            sol.get('steps'), subject)
+        verify_rec = {'status': status, 'note': note[:200], 'ts': int(time.time())}
+        if status == 'fail' and note.startswith('真实答案='):
+            raw = _call_llm(SELFCHK_SYS, SELFCHK_TMPL.format(
+                problem=(rec.get('problem') or '')[:2500],
+                answer=sol.get('answer', '')[:300],
+                real=note[len('真实答案='):][:300]),
+                model=VL_MODEL if rec.get('has_image') else TEXT_MODEL,
+                temperature=0.2, max_tokens=8000)
+            obj = _extract_json(raw)
+            if isinstance(obj, dict) and obj.get('agrees') is True:
+                new_ans = str(obj.get('answer') or '').strip()
+                cleaned = _clean_solution(obj) if isinstance(obj.get('steps'), list) else None
+                steps2 = cleaned[0] if cleaned else None
+                if new_ans and steps2:
+                    sol['answer'] = new_ans
+                    sol['summary'] = str(obj.get('summary') or sol.get('summary', ''))[:600]
+                    sol['steps'] = steps2
+                    rec['solution'] = sol
+                    s2, n2 = math_verify.verify(_call_llm, rec.get('problem', ''),
+                                                new_ans, steps2, subject)
+                    verify_rec = {'status': s2,
+                                  'note': ('已自动修正后复核: ' + (n2 or ''))[:200],
+                                  'ts': int(time.time()), 'fixed_from': note[:120]}
+                elif new_ans:
+                    verify_rec['note'] = note + '｜自检建议改为: ' + new_ans[:100]
+            elif isinstance(obj, dict) and obj.get('agrees') is False:
+                verify_rec['note'] = note + '｜教师复核坚持原答案: ' + str(obj.get('summary') or '')[:120]
+        sol['verify'] = verify_rec
+        rec['solution'] = sol
+    except Exception as e:
+        sol['verify'] = {'status': 'skip', 'note': ('复核异常: %s' % e)[:120],
+                         'ts': int(time.time())}
+        rec['solution'] = sol
+
+
 def _clean_solution(sol):
     """清洗 LLM 产出的解答 JSON → (steps, svgs) 或 None"""
     svgs = []
@@ -453,6 +616,7 @@ def solve_problem(problem_text, subject=None, image_data_url=None, note=None):
         'exported': False,
         'export_url': None,
     }
+    _verify_and_reconcile(rec)   # sympy 复核闸（2026-12-04，借鉴 edulab）
     _ensure_dirs()
     d = _rec_dir(rid)
     os.makedirs(d, exist_ok=True)
@@ -638,64 +802,120 @@ def _build_anim_script(rec):
 _CSS = '''
 @font-face { font-family: "Noto Sans CJK SC"; src: local("Noto Sans CJK SC"); }
 * { margin:0; padding:0; box-sizing:border-box; }
-html,body { width:1920px; height:1080px; overflow:hidden; background:#0b1020; }
+html,body { width:1920px; height:1080px; overflow:hidden; background:var(--board,#0b1020); }
 #root { width:100%; height:100%; position:relative; overflow:hidden;
-  font-family:"Noto Sans CJK SC",Inter,system-ui,sans-serif; color:#f2f5fa; }
-.bgdeco { position:absolute; inset:0; background:
+  font-family:"Noto Sans CJK SC",Inter,system-ui,sans-serif; color:var(--ink,#f2f5fa); }
+.bgdeco { position:absolute; inset:0; background:var(--deco,
   radial-gradient(1200px 600px at 15% -10%, rgba(56,116,255,.22), transparent 60%),
-  radial-gradient(1000px 500px at 110% 110%, rgba(255,120,60,.14), transparent 60%); }
+  radial-gradient(1000px 500px at 110% 110%, rgba(255,120,60,.14), transparent 60%)); }
 .clip { position:absolute; inset:0; }
 .sc-inner { position:absolute; left:120px; right:120px; top:110px; bottom:220px;
   display:flex; flex-direction:column; }
-.sc-head { font-size:64px; font-weight:700; letter-spacing:.01em; color:#ffd166; margin-bottom:44px; }
-.sc-head .tag { display:inline-block; font-size:30px; color:#9db4d8; font-weight:400; margin-left:22px; }
+.sc-head { font-size:64px; font-weight:700; letter-spacing:.01em; color:var(--head,#ffd166); margin-bottom:44px; }
+.sc-head .tag { display:inline-block; font-size:30px; color:var(--tag,#9db4d8); font-weight:400; margin-left:22px; }
 .sc-body { flex:1; display:flex; flex-direction:column; justify-content:center; gap:30px; }
-.ln { font-size:44px; line-height:1.5; color:#e8eefb; padding-left:36px; position:relative; }
+.ln { font-size:44px; line-height:1.5; color:var(--ink,#e8eefb); padding-left:36px; position:relative; }
 .ln::before { content:""; position:absolute; left:0; top:.62em; width:14px; height:14px;
-  border-radius:4px; background:#4f8ef7; }
-.big { font-size:60px; font-weight:700; color:#7dffb0; text-align:center; }
+  border-radius:4px; background:var(--bullet,#4f8ef7); }
+.wr { display:inline-block; clip-path:inset(-14% calc((1 - var(--p,0)) * 108%) -14% -6%); }
+.big { font-size:60px; font-weight:700; color:var(--answer,#7dffb0); text-align:center; }
 .hero { font-size:96px; font-weight:800; text-align:center; }
-.sub { font-size:44px; color:#a8b8d8; text-align:center; margin-top:34px; }
+.sub { font-size:44px; color:var(--muted,#a8b8d8); text-align:center; margin-top:34px; }
 .svgbox { display:flex; justify-content:center; align-items:center; flex:1; min-height:0; }
-.svgbox svg { max-width:1300px; max-height:640px; background:#ffffff; border-radius:20px;
-  padding:28px; box-shadow:0 18px 60px rgba(0,0,0,.45); }
+.svgbox svg { max-width:1300px; max-height:640px; background:var(--svgbg,#ffffff); border-radius:20px;
+  padding:28px; box-shadow:var(--svgshadow,0 18px 60px rgba(0,0,0,.45)); }
 .capbar { position:absolute; left:0; right:0; bottom:0; height:170px;
-  background:linear-gradient(transparent, rgba(4,8,18,.92) 38%); display:flex;
+  background:var(--capbg,linear-gradient(transparent, rgba(4,8,18,.92) 38%)); display:flex;
   align-items:flex-end; justify-content:center; padding-bottom:44px; }
-.cap-inner { max-width:1560px; font-size:40px; line-height:1.45; color:#ffffff;
-  text-align:center; text-shadow:0 2px 10px rgba(0,0,0,.8); }
-.prog { position:absolute; top:44px; right:64px; font-size:28px; color:#6f83a8; }
+.capw { transition:none; }
+.capw.on { color:var(--head,#ffd166); }
+.cap-inner { max-width:1560px; font-size:40px; line-height:1.45; color:var(--capink,#ffffff);
+  text-align:center; text-shadow:var(--capshadow,0 2px 10px rgba(0,0,0,.8)); }
+.prog { position:absolute; top:44px; right:64px; font-size:28px; color:var(--tag,#6f83a8); }
 '''
 
 
+
+
+# ── 板书风格主题（借鉴 edulab 四种 board style；色彩均按 WCAG 大字号≥3:1 预验）──
+_THEMES = {
+    'chalk': {'label': '粉笔黑板', 'css': ''':root{--board:#1e3a2f;--ink:#f0f4ea;--head:#ffd97a;--tag:#b9cbb4;
+      --bullet:#ffd97a;--answer:#9ff0b8;--muted:#c9d6c5;
+      --svgbg:#f7f5ee;--svgshadow:0 14px 40px rgba(0,0,0,.5);
+      --capbg:linear-gradient(transparent,rgba(10,25,18,.92) 40%);--capink:#f2f6ec;--capshadow:0 2px 8px rgba(0,0,0,.7);
+      --deco:radial-gradient(1500px 750px at 50% -20%,rgba(255,255,255,.05),transparent 60%),
+        radial-gradient(900px 500px at 92% 112%,rgba(0,0,0,.28),transparent 60%);}
+      #root{background:repeating-linear-gradient(0deg,transparent 0 46px,rgba(255,255,255,.014) 46px 47px),
+        repeating-linear-gradient(90deg,transparent 0 46px,rgba(255,255,255,.014) 46px 47px);}
+      .sc-head{border-bottom:3px solid rgba(255,217,122,.45);padding-bottom:10px;}'''},
+    'lab': {'label': '几何实验室', 'css': ''':root{--board:#0a1626;--ink:#dbe9ff;--head:#5fd8ff;--tag:#7fa3c9;
+      --bullet:#5fd8ff;--answer:#7dffb0;--muted:#93b1d6;
+      --svgbg:#f2f7ff;--svgshadow:0 18px 60px rgba(0,0,0,.5);
+      --capbg:linear-gradient(transparent,rgba(4,10,22,.92) 38%);--capink:#eaf3ff;--capshadow:0 2px 10px rgba(0,0,0,.8);
+      --deco:radial-gradient(1200px 600px at 15% -10%,rgba(56,116,255,.20),transparent 60%),
+        radial-gradient(1000px 500px at 110% 110%,rgba(95,216,255,.12),transparent 60%);}
+      #root{background:linear-gradient(rgba(95,216,255,.05) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(95,216,255,.05) 1px,transparent 1px);background-size:48px 48px;}
+      .sc-head{border-left:6px solid #5fd8ff;padding-left:26px;}'''},
+    'whiteboard': {'label': '白板马克笔', 'css': ''':root{--board:#f7f8fa;--ink:#22303f;--head:#12467d;--tag:#5a7186;
+      --bullet:#d64545;--answer:#0a7d43;--muted:#4d6377;
+      --svgbg:#ffffff;--svgshadow:0 10px 30px rgba(30,45,70,.18);
+      --capbg:linear-gradient(transparent,rgba(255,255,255,.92) 40%);--capink:#1c2733;--capshadow:none;
+      --deco:radial-gradient(1200px 600px at 12% -12%,rgba(18,70,125,.06),transparent 60%),
+        radial-gradient(900px 500px at 108% 108%,rgba(214,69,69,.05),transparent 60%);}
+      .sc-head{border-bottom:4px solid #d64545;padding-bottom:10px;}
+      .ln::before{border-radius:50%;}'''},
+    'notebook': {'label': '方格笔记本', 'css': ''':root{--board:#f6efdd;--ink:#3a3226;--head:#a33b2a;--tag:#8a7a5e;
+      --bullet:#c0392b;--answer:#1e6f47;--muted:#6b5d45;
+      --svgbg:#fffdf6;--svgshadow:0 10px 30px rgba(90,70,40,.22);
+      --capbg:linear-gradient(transparent,rgba(246,239,221,.94) 40%);--capink:#3a3226;--capshadow:none;
+      --deco:linear-gradient(90deg,transparent 0 96px,rgba(192,57,43,.35) 96px 100px,transparent 100px);}
+      #root{background:repeating-linear-gradient(0deg,transparent 0 31px,rgba(120,100,60,.10) 31px 32px),
+        repeating-linear-gradient(90deg,transparent 0 31px,rgba(120,100,60,.10) 31px 32px);}
+      .sc-head{font-weight:800;}'''},
+}
+
+
 def _scene_body_html(i, sc, svgs):
+    """返回 (html, reveals)。reveals=[(行选择器, 字数)]，供逐行书写动画计时。
+    每行文字包 .wr 层，clip-path 由 --p 驱动（0 隐藏 1 全显），模拟板书逐行书写。"""
     vis = sc.get('visual') or {}
     kind = vis.get('kind', 'steps')
     lines = vis.get('lines') or []
+    reveals = []
+
+    def ln_div(cls, txt, k):
+        reveals.append(('#sc%d-r%d' % (i, k), len(txt)))
+        return ('<div class="%s" id="sc%d-r%d"><span class="wr">%s</span></div>'
+                % (cls, i, k, esc_html(txt)))
+
     if kind == 'title':
         h = '<div class="sc-body" id="sc%d-b" style="align-items:center;">' % i
-        h += '<div class="hero ln2">%s</div>' % esc_html(lines[0] if lines else '解题动画')
+        k = 0
+        h += ln_div('hero ln2', lines[0] if lines else '解题动画', k); k += 1
         if len(lines) > 1:
-            h += '<div class="sub ln2">%s</div>' % esc_html(lines[1])
-        return h + '</div>'
+            h += ln_div('sub ln2', lines[1], k); k += 1
+        return h + '</div>', reveals
     if kind == 'answer':
         h = '<div class="sc-body" id="sc%d-b" style="align-items:center;">' % i
-        h += '<div class="big ln2">%s</div>' % esc_html(lines[0] if lines else '')
-        for ln in lines[1:]:
-            h += '<div class="sub ln2">%s</div>' % esc_html(ln)
-        return h + '</div>'
+        k = 0
+        h += ln_div('big ln2', lines[0] if lines else '', k); k += 1
+        for extra in lines[1:]:
+            h += ln_div('sub ln2', extra, k); k += 1
+        return h + '</div>', reveals
     if kind == 'svg' and svgs:
         idx = min(int(vis.get('svg_index') or 0), len(svgs) - 1)
-        return '<div class="svgbox" id="sc%d-b">%s</div>' % (i, svgs[idx]['code'])
+        return '<div class="svgbox" id="sc%d-b">%s</div>' % (i, svgs[idx]['code']), reveals
     h = '<div class="sc-body" id="sc%d-b">' % i
-    for ln in lines:
-        h += '<div class="ln">%s</div>' % esc_html(ln)
-    return h + '</div>'
+    for k, ln in enumerate(lines):
+        h += ln_div('ln', ln, k)
+    return h + '</div>', reveals
 
 
-def build_composition(rec, scenes, vo=None):
+def build_composition(rec, scenes, vo=None, style='chalk'):
     """生成 HyperFrames standalone index.html，返回 (html, total_duration)
-    vo: 配音列表（与 scenes 等长，元素为 None 或 {'file','dur'}），None=无配音"""
+    vo: 配音列表（与 scenes 等长，元素为 None 或 {'file','dur'}），None=无配音
+    style: 板书风格（_THEMES 键），默认粉笔黑板"""
     svgs = (rec.get('solution') or {}).get('svgs') or []
     # 每场景时长：有配音时以实际语音时长为准（+0.6s 尾距，下限 4.5s）；
     # 无配音时按解说词字数估算（≈4.2 字/秒）4~12s
@@ -714,6 +934,7 @@ def build_composition(rec, scenes, vo=None):
     for i, (sc, d) in enumerate(zip(scenes, durs)):
         head = esc_html(sc.get('heading') or '')
         kind = (sc.get('visual') or {}).get('kind')
+        body_html, reveals = _scene_body_html(i, sc, svgs)
         tag = {'title': '', 'problem': '题目', 'steps': '讲解', 'svg': '图示', 'answer': '答案'}.get(kind, '')
         taghtml = '<span class="tag">%s</span>' % tag if tag else ''
         clips.append(
@@ -721,13 +942,25 @@ def build_composition(rec, scenes, vo=None):
             '<div class="bgdeco"></div>'
             '<div class="sc-inner"><h2 class="sc-head" id="sc%d-h">%s%s</h2>%s</div>'
             '<div class="prog" id="sc%d-p">%d / %d</div>'
-            '</section>' % (i, t, d, i, head, taghtml, _scene_body_html(i, sc, svgs), i, i + 1, len(scenes)))
+            '</section>' % (i, t, d, i, head, taghtml, body_html, i, i + 1, len(scenes)))
         if sc.get('narration'):
+            words = (v or {}).get('words') if v else None
+            cap_html = esc_html(sc['narration'])
+            if words:
+                # 词级时间戳可用 → 逐字/逐词 spans，供卡拉OK点亮
+                cap_html = ''.join('<span class="capw" id="cw%d_%d">%s</span>'
+                                   % (i, k, esc_html(str(wd.get('w', ''))))
+                                   for k, wd in enumerate(words[:120]))
             clips.append(
                 '<section class="clip" id="cap%d" data-start="%.2f" data-duration="%.2f" data-track-index="1">'
                 '<div class="capbar"><div class="cap-inner" id="cap%d-t">%s</div></div>'
-                '</section>' % (i, t, d, i, esc_html(sc['narration'])))
+                '</section>' % (i, t, d, i, cap_html))
             tl_lines.append("tl.fromTo('#cap%d-t',{opacity:0,y:14},{opacity:1,y:0,duration:.45,ease:'power2.out'},%.2f);" % (i, t + 0.25))
+            if words:
+                # 逐词点亮：起点=场景起点+0.15s(音频偏移)+词起始毫秒；词结束点亮下一词
+                for k, wd in enumerate(words[:120]):
+                    s0 = round(t + 0.15 + float(wd.get('s', 0)) / 1000.0, 2)
+                    tl_lines.append("tl.fromTo('#cw%d_%d',{className:'capw'},{className:'capw on',duration:.01},%.2f);" % (i, k, s0))
         v = vo[i] if vo and i < len(vo) else None
         if v:
             clips.append(
@@ -735,7 +968,20 @@ def build_composition(rec, scenes, vo=None):
                 'data-track-index="10" data-volume="1"></audio>'
                 % (i, v['file'], t + 0.15, min(v['dur'] + 0.15, d)))
         tl_lines.append("tl.fromTo('#sc%d-h',{opacity:0,y:26},{opacity:1,y:0,duration:.55,ease:'power3.out'},%.2f);" % (i, t + 0.1))
-        tl_lines.append("tl.fromTo('#sc%d .ln, #sc%d .ln2',{opacity:0,y:20},{opacity:1,y:0,duration:.5,stagger:.28,ease:'power2.out'},%.2f);" % (i, i, t + 0.35))
+        if reveals:
+            # 逐行书写：clip-path 由 --p 0->1，行时长≈字数/10 字每秒，装不下按比例压缩；
+            # 豆包配音时书写窗口对齐真实语音时长
+            need = sum(min(2.4, max(0.55, c / 10.0)) for _, c in reveals)
+            speech = (v or {}).get('dur') or 0
+            avail = max(1.0, (min(d - 0.6, speech - 0.4) if speech else d - 1.6))
+            k = min(1.0, avail / need) if need > avail else 1.0
+            tw = round(t + 0.5, 2)
+            for sel, c in reveals:
+                wd = round(min(2.4, max(0.55, c / 10.0)) * k, 2)
+                tl_lines.append("tl.fromTo('%s .wr',{'--p':0},{'--p':1,duration:%.2f,ease:'none'},%.2f);" % (sel, wd, tw))
+                tw = round(tw + wd + 0.12, 2)
+        elif kind == 'svg':
+            tl_lines.append("tl.fromTo('#sc%d-b',{opacity:0},{opacity:1,duration:.6},%.2f);" % (i, t + 0.4))
         tl_lines.append("tl.fromTo('#sc%d-p',{opacity:0},{opacity:1,duration:.4},%.2f);" % (i, t + 0.2))
         t = round(t + d, 2)
 
@@ -758,7 +1004,7 @@ window.__timelines["main"] = tl;
 tl.seek(0);
 </script>
 </body>
-</html>''' % (_CSS, total, '\n'.join(clips), '\n'.join(tl_lines))
+</html>''' % (_CSS + _THEMES.get(style, _THEMES['chalk'])['css'], total, '\n'.join(clips), '\n'.join(tl_lines))
     return html, total
 
 
@@ -791,7 +1037,7 @@ def _set_task(rid, **kw):
         _save_record(rec)
 
 
-def animate(rid, voice=None):
+def animate(rid, voice=None, style=None):
     rec = _load_record(rid)
     if not rec:
         return {'ok': False, 'error': '记录不存在'}
@@ -799,13 +1045,14 @@ def animate(rid, voice=None):
         t = _tasks.get(rid) or {}
         if t.get('status') in ('building', 'rendering', 'voicing'):
             return {'ok': False, 'error': '该题动画正在生成中'}
-    voice = voice if isinstance(voice, dict) and voice.get('kind') in ('ali', 'heygen') else None
-    th = threading.Thread(target=_animate_worker, args=(rid, voice), daemon=True)
+    voice = voice if isinstance(voice, dict) and voice.get('kind') in ('ali', 'heygen', 'doubao') else None
+    style = style if style in _THEMES else 'chalk'
+    th = threading.Thread(target=_animate_worker, args=(rid, voice, style), daemon=True)
     th.start()
     return {'ok': True, 'status': 'voicing' if voice else 'building'}
 
 
-def _animate_worker(rid, voice=None):
+def _animate_worker(rid, voice=None, style='chalk'):
     proj = os.path.join(_rec_dir(rid), 'project')
     try:
         rec = _load_record(rid)
@@ -814,6 +1061,7 @@ def _animate_worker(rid, voice=None):
         rec = _load_record(rid)
         rec['animation']['script'] = scenes
         rec['animation']['voice'] = voice
+        rec['animation']['style'] = style
         _save_record(rec)
 
         if os.path.isdir(proj):
@@ -825,7 +1073,7 @@ def _animate_worker(rid, voice=None):
             _set_task(rid, status='voicing', progress=1)
             vo = synthesize_voiceover(proj, scenes, voice)
 
-        html, total = build_composition(rec, scenes, vo)
+        html, total = build_composition(rec, scenes, vo, style)
         with open(os.path.join(proj, 'index.html'), 'w', encoding='utf-8') as f:
             f.write(html)
         with open(os.path.join(proj, 'package.json'), 'w', encoding='utf-8') as f:
@@ -988,6 +1236,8 @@ def chat(rid, message):
                 sol['svgs'] = svgs2
             rec['solution'] = sol
             updated = True
+    if updated and math_verify is not None:
+        _verify_and_reconcile(rec)   # 纠偏后的新答案同样过闸
     chats = rec.setdefault('chats', [])
     chats.append({'role': 'user', 'text': message, 'ts': int(time.time())})
     chats.append({'role': 'ai', 'text': reply[:3000], 'ts': int(time.time()), 'corrected': updated})
@@ -1047,6 +1297,7 @@ video{width:100%;border-radius:12px;background:#000}
 <div class="problem">__PROBLEM__</div>
 <h2>✅ 最终答案</h2>
 <div class="answer tex">__ANSWER__</div>
+__VERIFY__
 __SUMMARY__
 <h2>📖 详细解答</h2>
 __STEPS__
@@ -1080,6 +1331,14 @@ def export_html(rid):
     img = _image_data_url(rec)
     if img:
         p_html += '<img src="%s" alt="题目图片">' % img
+    v = sol.get('verify') or {}
+    verify_html = ''
+    if v.get('status') == 'pass':
+        verify_html = '<div style="margin:10px 0;padding:10px 14px;border-radius:8px;background:#ecfdf3;border:1px solid #a7e3c0;color:#14663c;font-size:14px">🧮 sympy 独立复算通过：最终答案与机器验算一致</div>'
+    elif v.get('status') == 'fail':
+        verify_html = ('<div style="margin:10px 0;padding:10px 14px;border-radius:8px;background:#fef3e2;'
+                       'border:1px solid #f2c94c;color:#8a5a00;font-size:14px">⚠️ 机器复算存疑：%s'
+                       '<br>建议用下方「对话纠偏」与老师核对。</div>' % esc_html(v.get('note', '')[:160]))
     summary_html = ''
     if sol.get('summary'):
         summary_html = '<h2>💡 思路</h2><div class="summary tex">%s</div>' % esc_html(sol['summary'])
@@ -1124,6 +1383,7 @@ def export_html(rid):
         '__CHIPS__': chips,
         '__PROBLEM__': p_html,
         '__ANSWER__': esc_html(sol.get('answer') or '—'),
+        '__VERIFY__': verify_html,
         '__SUMMARY__': summary_html,
         '__STEPS__': steps_html,
         '__SVGS__': svgs_html,

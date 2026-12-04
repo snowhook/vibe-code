@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 APP = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP)
 
+import math_config
 import math_solver
 
 TOKEN_FILE = '/home/admin/.openclaw/workspace/.secrets/footprint_token'
@@ -89,7 +90,21 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(self._read_body())
                 if not self._token_ok(data):
                     return
-                self._send(math_solver.animate(data.get('id', ''), data.get('voice')))
+                self._send(math_solver.animate(data.get('id', ''), data.get('voice'), data.get('style')))
+
+            elif path == '/api/math/config/doubao':
+                data = json.loads(self._read_body())
+                if not self._token_ok(data):
+                    return
+                self._send(math_config.save_doubao(data.get('apiKey', ''),
+                                                  data.get('voice', ''),
+                                                  data.get('resourceId', '')))
+
+            elif path == '/api/math/config/doubao/clear':
+                data = json.loads(self._read_body())
+                if not self._token_ok(data):
+                    return
+                self._send(math_config.clear_doubao())
 
             elif path == '/api/math/voices':
                 self._send(math_solver.voice_options())
@@ -141,6 +156,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(raw)
             except Exception:
                 self.send_error(500)
+            return
+        if parsed.path == '/api/math/config':
+            self._send({'ok': True, 'doubao': math_config.public()})
             return
         if parsed.path == '/api/math/health':
             self._send({'ok': True, 'service': 'vibecode-math', 'ts': time.time()})
