@@ -505,18 +505,25 @@ def _verify_and_reconcile(rec):
     subject = rec.get('subject') or ''
     if math_verify is None or not sol.get('answer'):
         return
+    img = _image_data_url(rec) if rec.get('has_image') else None
     try:
         status, note = math_verify.verify(
             _call_llm, rec.get('problem', ''), sol.get('answer', ''),
-            sol.get('steps'), subject)
+            sol.get('steps'), subject, image_data_url=img)
         verify_rec = {'status': status, 'note': note[:200], 'ts': int(time.time())}
         if status == 'fail' and note.startswith('真实答案='):
-            raw = _call_llm(SELFCHK_SYS, SELFCHK_TMPL.format(
-                problem=(rec.get('problem') or '')[:2500],
+            selfchk_text = SELFCHK_TMPL.format(
+                problem=(rec.get('problem') or '（题目在图片中）')[:2500],
                 answer=sol.get('answer', '')[:300],
-                real=note[len('真实答案='):][:300]),
-                model=VL_MODEL if rec.get('has_image') else TEXT_MODEL,
-                temperature=0.2, max_tokens=8000)
+                real=note[len('真实答案='):][:300])
+            if img:
+                selfchk_content = [{'type': 'image_url', 'image_url': {'url': img}},
+                                   {'type': 'text', 'text': selfchk_text}]
+                raw = _call_llm(SELFCHK_SYS, selfchk_content, model=VL_MODEL,
+                                temperature=0.2, max_tokens=8000)
+            else:
+                raw = _call_llm(SELFCHK_SYS, selfchk_text, model=TEXT_MODEL,
+                                temperature=0.2, max_tokens=8000)
             obj = _extract_json(raw)
             if isinstance(obj, dict) and obj.get('agrees') is True:
                 new_ans = str(obj.get('answer') or '').strip()
@@ -528,7 +535,8 @@ def _verify_and_reconcile(rec):
                     sol['steps'] = steps2
                     rec['solution'] = sol
                     s2, n2 = math_verify.verify(_call_llm, rec.get('problem', ''),
-                                                new_ans, steps2, subject)
+                                                new_ans, steps2, subject,
+                                                image_data_url=img)
                     verify_rec = {'status': s2,
                                   'note': ('已自动修正后复核: ' + (n2 or ''))[:200],
                                   'ts': int(time.time()), 'fixed_from': note[:120]}
