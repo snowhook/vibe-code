@@ -65,8 +65,8 @@ def save_doubao(api_key='', voice='', resource_id=''):
     resource_id = str(resource_id or '').strip()
     if voice and not re.fullmatch(r'[A-Za-z0-9_]{3,64}', voice):
         return {'ok': False, 'error': '音色 id 只能含字母数字下划线（火山控制台复制）'}
-    if resource_id and resource_id not in ('seed-tts-2.0', 'seed-tts-1.0'):
-        return {'ok': False, 'error': '资源 id 仅支持 seed-tts-2.0 / seed-tts-1.0'}
+    if resource_id and not re.fullmatch(r'seed-tts-[0-9.]{1,12}|volc\\.tts\\.[a-z0-9.\\-]{1,40}', resource_id):
+        return {'ok': False, 'error': '资源 id 格式应为 seed-tts-3.0 / seed-tts-2.0 或控制台给出的 volc.tts.* 串'}
     if api_key:
         d['apiKey'] = api_key            # 留空 = 保持原 key
     if voice:

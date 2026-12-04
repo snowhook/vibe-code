@@ -201,10 +201,35 @@ footer{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
   <div class="tabs">
     <button class="tab-btn active" id="tab-solve" onclick="switchTab('solve')">✏️ 解题</button>
     <button class="tab-btn" id="tab-hist" onclick="switchTab('hist')">🗂️ 历史档案</button>
+    <button class="tab-btn" id="voiceBtn" onclick="toggleVoiceCfg()" aria-expanded="false" title="配置豆包语音 Key（词级同步配音）">🔊 语音服务</button>
     <button class="tab-btn theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="切换深浅配色">🌙</button>
   </div>
 </header>
 <main>
+  <div class="card hidden" id="voice-cfg">
+      <h2>🔊 语音服务配置 <span style="color:var(--sub);font-weight:400;font-size:13px">（豆包 Seed-TTS 2.0/3.0 返回逐字时间戳 → 字幕卡拉OK点亮 + 板书书写对齐读音）</span></h2>
+      <div class="vcfg-status" id="vcStatus">读取配置…</div>
+      <div class="vcfg-form">
+        <label class="vfl" for="vcKey">豆包语音 API Key
+          <input type="password" id="vcKey" placeholder="保存后只存服务器本地（0600），不回显" autocomplete="off">
+        </label>
+        <label class="vfl" for="vcVoice">音色 id（火山控制台 2.0 音色列表复制）
+          <input type="text" id="vcVoice" placeholder="zh_male_youyoujunzi_uranus_bigtts">
+        </label>
+        <label class="vfl" for="vcRes">资源版本（X-Api-Resource-Id，控制台开通页可见）
+          <input type="text" id="vcRes" list="vcResOpts" placeholder="seed-tts-3.0">
+          <datalist id="vcResOpts"><option value="seed-tts-3.0"><option value="seed-tts-2.0"><option value="seed-tts-1.0"></datalist>
+        </label>
+        <div class="row" style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn solid sm" id="vcSaveBtn" onclick="saveVoiceCfg()">保存</button>
+          <button class="btn ghost sm" onclick="clearVoiceCfg()">清除 Key</button>
+      </div>
+        <div class="hint" style="font-size:12px;color:var(--sub);margin-top:8px">获取途径：火山引擎控制台 → 语音技术 → 开通「豆包语音合成模型」（2.0 或 3.0）→ 创建 API Key → 复制音色 id 和控制台显示的资源版本。保存后配音下拉里会出现「豆包 · 词级同步」选项。</div>
+        <div class="hint" id="vcMsg" role="status" style="font-size:13px;margin-top:6px"></div>
+      </div>
+    </div>
+
+
 <!-- ═══════════ 解题页 ═══════════ -->
 <div id="page-solve">
   <div class="card">
@@ -278,7 +303,6 @@ footer{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
         <option value="notebook">方格笔记本</option>
       </select>
       <button class="btn ghost sm" onclick="toggleStylePrev()" aria-expanded="false" title="看四种风格的实际效果再选">👁 风格示例</button>
-      <button class="btn ghost sm" onclick="toggleVoiceCfg()" aria-expanded="false" title="配置豆包语音 Key（词级同步）">🔊 语音服务</button>
       <button class="btn gold" id="btn-anim" onclick="startAnim()">🎬 生成动画</button>
       <button class="btn green" id="btn-export" onclick="exportHtml()">💾 保存为 HTML</button>
       <button class="btn ghost" onclick="clearAll()">🧹 清除</button>
@@ -291,28 +315,6 @@ footer{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
         <div class="stylecard" data-style="lab" onclick="pickStyle('lab')"><video src="/math-assets/style-lab.mp4" poster="/math-assets/poster-lab.jpg" muted loop playsinline preload="metadata"></video><div class="sname">📐 几何实验室 · 蓝图网格</div></div>
         <div class="stylecard" data-style="whiteboard" onclick="pickStyle('whiteboard')"><video src="/math-assets/style-whiteboard.mp4" poster="/math-assets/poster-whiteboard.jpg" muted loop playsinline preload="metadata"></video><div class="sname">🖊️ 白板马克笔 · 明亮清爽</div></div>
         <div class="stylecard" data-style="notebook" onclick="pickStyle('notebook')"><video src="/math-assets/style-notebook.mp4" poster="/math-assets/poster-notebook.jpg" muted loop playsinline preload="metadata"></video><div class="sname">📓 方格笔记本 · 手账质感</div></div>
-      </div>
-    </div>
-
-    <div class="card hidden" id="voice-cfg">
-      <h2>🔊 语音服务配置 <span style="color:var(--sub);font-weight:400;font-size:13px">（豆包 2.0 返回逐字时间戳 → 字幕卡拉OK点亮 + 板书书写对齐读音）</span></h2>
-      <div class="vcfg-status" id="vcStatus">读取配置…</div>
-      <div class="vcfg-form">
-        <label class="vfl" for="vcKey">豆包语音 API Key
-          <input type="password" id="vcKey" placeholder="保存后只存服务器本地（0600），不回显" autocomplete="off">
-        </label>
-        <label class="vfl" for="vcVoice">音色 id（火山控制台 2.0 音色列表复制）
-          <input type="text" id="vcVoice" placeholder="zh_male_youyoujunzi_uranus_bigtts">
-        </label>
-        <label class="vfl" for="vcRes">资源版本
-          <select id="vcRes" style="width:auto"><option value="seed-tts-2.0">seed-tts-2.0（2.0 音色）</option><option value="seed-tts-1.0">seed-tts-1.0（1.0 音色）</option></select>
-        </label>
-        <div class="row" style="display:flex;gap:8px;margin-top:10px">
-          <button class="btn solid sm" id="vcSaveBtn" onclick="saveVoiceCfg()">保存</button>
-          <button class="btn ghost sm" onclick="clearVoiceCfg()">清除 Key</button>
-        </div>
-        <div class="hint" style="font-size:12px;color:var(--sub);margin-top:8px">获取途径：火山引擎控制台 → 语音技术 → 开通「豆包语音合成模型 2.0」→ 创建 API Key。保存后配音下拉里会出现「豆包 2.0 · 词级同步」选项。</div>
-        <div class="hint" id="vcMsg" role="status" style="font-size:13px;margin-top:6px"></div>
       </div>
     </div>
 
@@ -403,7 +405,7 @@ function toggleStylePrev(){
 function toggleVoiceCfg(){
   const p = $('voice-cfg');
   const on = p.classList.toggle('hidden');
-  const btn = document.querySelector('[onclick="toggleVoiceCfg()"]');
+  const btn = $('voiceBtn');
   if(btn) btn.setAttribute('aria-expanded', String(!on));
   if(!on) loadVoiceCfg();
 }
@@ -416,6 +418,7 @@ async function loadVoiceCfg(){
       : '⚪ 尚未配置豆包 Key —— 配置后配音选项里出现「豆包 2.0 · 词级同步」';
     if(db.voice) $('vcVoice').placeholder = db.voice;
     if(db.resourceId) $('vcRes').value = db.resourceId;
+    const rs = $('vcRes'); if(rs.tagName === 'SELECT') { const o = [...rs.options].find(x => x.value === db.resourceId); if (o) rs.value = db.resourceId; }
     $('vcKey').value = '';
     $('vcKey').placeholder = db.hasKey ? '留空 = 保持原 Key 不变' : '粘贴你的豆包语音 API Key';
   }catch(e){ $('vcStatus').textContent = '配置读取失败' }
