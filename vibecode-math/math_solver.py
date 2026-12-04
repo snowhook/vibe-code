@@ -51,6 +51,15 @@ ALI_TTS_MODEL = 'qwen-audio-3.0-tts-plus'
 HEYGEN_TTS_URL = 'https://api.heygen.com/v3/voices/speech'
 HEYGEN_DEFAULT_VOICE = 'a804d35f49a84e1d8a40bd10d5c8e4ee'   # 用户在 HeyGen 自建的音色
 DOUBAO_TTS_URL = 'https://openspeech.bytedance.com/api/v3/tts/unidirectional'
+# 已用用户 key 对 seed-tts-2.0 逐个实测可用（返回音频+词级戳）；3.0 音色需账号开通 seed-tts-3.0 授权
+DOUBAO_VOICES = [
+    ('zh_female_linjianvhai_uranus_bigtts', '邻家女孩 · 亲切自然（女）'),
+    ('zh_female_vv_uranus_bigtts', 'Vivi · 活泼灵动（女）'),
+    ('zh_female_jitangmei_uranus_bigtts', '机糖妹 · 甜美元气（女）'),
+    ('zh_female_tianmeitaozi_uranus_bigtts', '甜美桃子 · 甜糯（女）'),
+    ('zh_male_youyoujunzi_uranus_bigtts', '翩翩公子 · 沉稳（男）'),
+    ('zh_male_ruyayichen_uranus_bigtts', '儒雅逸辰 · 温润（男）'),
+]
 
 
 def _doubao_tts_cfg():
@@ -160,7 +169,8 @@ def voice_options():
     if _heygen_api_key():
         opts.append({'kind': 'heygen', 'voice': HEYGEN_DEFAULT_VOICE, 'label': '🎤 HeyGen · 我的音色'})
     if _doubao_tts_cfg():
-        opts.append({'kind': 'doubao', 'voice': '', 'label': '🎙️ 豆包 2.0 · 逐字时间戳（词级同步）'})
+        for v, lbl in DOUBAO_VOICES:
+            opts.append({'kind': 'doubao', 'voice': v, 'label': '🎙️ 豆包 · ' + lbl})
     return {'ok': True, 'options': opts}
 
 
@@ -218,17 +228,26 @@ def _parse_doubao(body):
             words.append({'w': w.get('word', ''), 's': w.get('startTime', 0), 'e': w.get('endTime', 0)})
     if not chunks:
         raise RuntimeError('doubao 未返回音频')
+    # 单位归一：实测该端点返回"秒"（0.135），老版本返回毫秒（135）。
+    # 600 字解说最长 ≈143s < 500；毫秒制最短 0.5s 片段 max ≥ 500 → 阈值 500 可靠判别。
+    if words:
+        mx = max(float(w.get('e', 0) or 0) for w in words)
+        if mx < 500:
+            for w in words:
+                w['s'] = round(float(w.get('s', 0) or 0) * 1000)
+                w['e'] = round(float(w.get('e', 0) or 0) * 1000)
     return b''.join(chunks), words
 
 
-def _tts_doubao(text, out_wav):
-    """豆包 seed-tts 2.0：mp3 落盘后转 wav（同管线格式），词级时间戳写 <out>.words.json。
-    返回 words 列表（毫秒，相对本段音频）。"""
+def _tts_doubao(text, out_wav, speaker=None):
+    """豆包 seed-tts：mp3 落盘后转 wav（同管线格式），词级时间戳写 <out>.words.json。
+    speaker 缺省用配置面板音色。返回 words 列表（毫秒，相对本段音频）。"""
     cfg = _doubao_tts_cfg()
     if not cfg:
         raise RuntimeError('未配置豆包语音 Key')
+    speaker = speaker or cfg.get('voice')
     body = json.dumps({'user': {'uid': 'vibecode-math'},
-                       'req_params': {'text': text, 'speaker': cfg.get('voice'),
+                       'req_params': {'text': text, 'speaker': speaker,
                                       'audio_params': {'format': 'mp3', 'sample_rate': 24000,
                                                        'enable_subtitle': True}}},
                       ensure_ascii=False).encode('utf-8')
@@ -300,9 +319,8 @@ def synthesize_voiceover(proj, scenes, voice):
     """逐场景合成配音 → proj/assets/voice/n*.wav；返回与 scenes 等长列表（无解说词为 None）"""
     kind = (voice or {}).get('kind')
     vname = (voice or {}).get('voice') or ''
-    if kind == 'doubao':
-        vname = 'doubao'   # 音色 id 由配置决定，voice 字段占位
-    if kind not in ('ali', 'heygen', 'doubao') or not vname:
+    # doubao 允许空 voice（_tts_doubao 内部回退配置面板音色）；其余引擎必须有 voice
+    if kind not in ('ali', 'heygen', 'doubao') or (kind != 'doubao' and not vname):
         return [None] * len(scenes)
     vdir = os.path.join(proj, 'assets', 'voice')
     os.makedirs(vdir, exist_ok=True)
@@ -316,7 +334,7 @@ def synthesize_voiceover(proj, scenes, voice):
         if kind == 'heygen':
             _tts_heygen(text[:600], vname, p)
         elif kind == 'doubao':
-            _tts_doubao(text[:600], p)
+            _tts_doubao(text[:600], p, speaker=vname or None)
         else:
             _tts_ali(text[:600], vname, p)
         dur = _wav_duration(p)
