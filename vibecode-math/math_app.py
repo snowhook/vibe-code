@@ -16,6 +16,7 @@ APP = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP)
 
 import math_config
+import math_interactive
 import math_solver
 
 TOKEN_FILE = '/home/admin/.openclaw/workspace/.secrets/footprint_token'
@@ -105,6 +106,24 @@ class Handler(BaseHTTPRequestHandler):
                 if not self._token_ok(data):
                     return
                 self._send(math_config.clear_doubao())
+
+            elif path == '/api/math/interactive':
+                data = json.loads(self._read_body())
+                if not self._token_ok(data):
+                    return
+                rec = math_solver._load_record(data.get('id', ''))
+                if not rec:
+                    self._send({'ok': False, 'error': '记录不存在'})
+                else:
+                    self._send(math_interactive.build_interactive(
+                        rec, math_solver._call_llm, math_solver._extract_json,
+                        vl_model=math_solver.VL_MODEL, text_model=math_solver.TEXT_MODEL))
+
+            elif path == '/api/math/interactive/random':
+                data = json.loads(self._read_body())
+                if not self._token_ok(data):
+                    return
+                self._send(math_interactive.build_random(data.get('seed', 0)))
 
             elif path == '/api/math/voices':
                 self._send(math_solver.voice_options())
