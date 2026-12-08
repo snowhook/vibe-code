@@ -54,7 +54,7 @@ export function AppSidebar() {
                   <LayersIcon className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-semibold">AI人物生成平台</span>
+                  <span className="truncate text-sm font-semibold">WUHOOK多角色生成台</span>
                   <span className="truncate text-xs text-muted-foreground">个人图片生成 · 案例库</span>
                 </div>
               </Link>

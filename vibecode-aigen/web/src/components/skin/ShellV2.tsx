@@ -19,7 +19,7 @@ export function ShellV2({ children }: { children: ReactNode }) {
   ] as const
   const filled = slots.filter((s) => s.value).length
   // 顶栏标题：当前页面在导航里的名字（2026-12-02 用户要求去掉顶部「先选三个图进合成台」那一条）
-  const pageTitle = navGroups.flatMap((g) => g.items).find((i) => i.to === active)?.title || 'AIPOSE'
+  const pageTitle = navGroups.flatMap((g) => g.items).find((i) => i.to === active)?.title || 'WUHOOK-MPOSE'
 
   // 图库组末尾补「提示词案例库」入口。注意：标签分类后来被移去「配置与说明」组，
   // 旧写法靠 /tags 锚点插入会整组消失（2026-11-25 用户报菜单不见），改为不依赖锚点。
@@ -34,8 +34,8 @@ export function ShellV2({ children }: { children: ReactNode }) {
     <div className="sk2-shell">
       <aside className="sk2-rail">
         <Link to="/" className="sk2-brand">
-          <b>AIPOSE</b>
-          <span>角色参考台 · 02</span>
+          <b>WUHOOK-MPOSE</b>
+          <span>WUHOOK多角色生成台</span>
         </Link>
 
         <nav className="sk2-nav">

@@ -1,5 +1,5 @@
 ---
-name: AIPOSE · 角色参考台
+name: WUHOOK-MPOSE · WUHOOK多角色生成台
 description: 三库（姿势/服装/人像）合一的角色参考与合成工作台；v2「色卡簿」视觉系统
 colors:
   ink: "#101215"
@@ -94,7 +94,7 @@ components:
     height: "50px"
 ---
 
-# AIPOSE · 角色参考台
+# WUHOOK-MPOSE · WUHOOK多角色生成台
 
 ## Overview
 
@@ -122,7 +122,7 @@ Named rule — **编码色不当地板**：一屏里三枚编码色同时出现�
 
 - **label**：10px / 0.16em / 等宽 / 全大写。用于分组名、`配方扇`、`版本`、图例。
 - **micro**：11px / 0.06em / 等宽。分段控件、微型编号、`10.5px` 计数位（等宽族允许 10–11.5px 区间）。
-- **brand**：15px / 700 / 0.14em / 等宽。`AIPOSE`。
+- **brand**：15px / 700 / 0.14em / 等宽。`WUHOOK-MPOSE`。
 - **body**：13px / 1.55。卡片正文、说明。
 - **small**：12px / 1.5。次要说明、表格注脚。
 - **nav**：12.5px / 1.3。侧栏条目；选中时 600。

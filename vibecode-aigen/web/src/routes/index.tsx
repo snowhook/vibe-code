@@ -286,7 +286,7 @@ function DashboardPage() {
 
   return (
     <>
-      <PageHeader kicker="OVERVIEW / 图库总览" title="AI人物生成平台" description="原生图库 + 我的图库统一口径 · 分类标签 · 归档 · 生成" />
+      <PageHeader kicker="OVERVIEW / 图库总览" title="WUHOOK多角色生成台" description="原生图库 + 我的图库统一口径 · 分类标签 · 归档 · 生成" />
 
       {/* 生成图展览（最新 / 随机）——首页最上方 */}
       <VaultShowcase />

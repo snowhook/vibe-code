@@ -16,7 +16,7 @@ export interface NavGroup {
   items: NavItem[]
 }
 
-/** AI人物生成平台 IA（2026-11-18 调整：专注图片生成，视频线下架；提示词库→案例库；标签分类入菜单） */
+/** WUHOOK多角色生成台 IA（2026-11-18 调整：专注图片生成，视频线下架；提示词库→案例库；标签分类入菜单） */
 export const navGroups: NavGroup[] = [
   {
     label: '工作台',
