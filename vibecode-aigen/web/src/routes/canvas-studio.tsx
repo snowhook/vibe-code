@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton'
 import { ImageViewer } from '@/components/common/ImageViewer'
 import { toast } from '@/lib/notifications'
-import { loadVault } from '@/lib/genVault'
+import { addGen, loadVault } from '@/lib/genVault'
 import { loadSceneLibrary } from '@/lib/sceneLib'
 import { loadCharacters } from '@/lib/characterAssets'
 import { loadMerged } from '@/lib/merged'
@@ -777,7 +777,20 @@ function CanvasStudio() {
         plan,
         nodeUrls: urls,
         config: apiConfig,
-        onStep: (r) => setRunSteps((prev) => [...prev, r]),
+        onStep: (r) => {
+          setRunSteps((prev) => [...prev, r])
+          // 画布编排出的每一张静帧也进「图片生成记录」（纯日志，删卡片不删记录）
+          if (r.kind === 'image' && r.url) {
+            void addGen({
+              image: r.url,
+              prompt: r.prompt,
+              provider: 'canvas',
+              model: r.model || 'pipeline',
+              studio: 'canvas',
+              kind: 'canvas',
+            })
+          }
+        },
         onProgress: (t) => setRunText(t),
       })
       if (out.videoUrl) {

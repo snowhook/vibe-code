@@ -15,9 +15,9 @@ export type GenItem = {
   prompt: string                // 最终发送的完整提示词（含反向段）
   provider: ImageProviderId | string
   model: string
-  studio: 'image' | 'custom'    // 来源生成台
+  studio: 'image' | 'custom' | 'canvas'    // 来源生成台
   /** 细分来源：asset=人物资产台 / scene=场景道具台 / board=画板合成 / batch=批量 / custom=自由台 */
-  kind?: 'asset' | 'scene' | 'board' | 'batch' | 'custom'
+  kind?: 'asset' | 'scene' | 'board' | 'batch' | 'custom' | 'canvas'
   /** 场景道具名或角色名（库里做二次筛选的标签） */
   tag?: string
   values?: Record<string, string | string[]>  // 结构化要素快照（可回填）
