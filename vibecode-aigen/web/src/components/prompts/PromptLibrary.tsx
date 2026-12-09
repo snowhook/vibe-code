@@ -188,6 +188,42 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                   )}
                   <span className="truncate text-xs text-muted-foreground">{compare.title}</span>
                   <div className="ml-auto flex items-center gap-1 self-center">
+                    <span className="mr-0.5 font-mono text-[10px] tracking-[0.16em] text-muted-foreground">选图</span>
+                    {all.map((u, i) => {
+                      const on = sel.includes(u)
+                      return (
+                        <button
+                          key={u}
+                          type="button"
+                          title={on ? `第 ${i + 1} 张：点击排除` : `第 ${i + 1} 张：点击加入`}
+                          aria-pressed={on}
+                          onClick={() => setPicked((prev) => (on ? prev.filter((x) => x !== u) : [...prev, u]))}
+                          className={cn(
+                            'h-6 w-6 rounded-[2px] border font-mono text-[10px] tabular-nums transition-colors',
+                            on
+                              ? 'border-foreground bg-foreground text-background'
+                              : 'border-border text-muted-foreground hover:bg-secondary hover:text-foreground',
+                          )}
+                        >
+                          {String(i + 1).padStart(2, '0')}
+                        </button>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setPicked([...all])}
+                      className="rounded-[2px] border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      全选
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPicked((prev) => all.filter((u) => !prev.includes(u)))}
+                      className="rounded-[2px] border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      反选
+                    </button>
+                    <span className="mx-0.5 h-4 w-px bg-border" />
                     {([[false, '网格'], [true, '紧排']] as const).map(([value, label]) => (
                       <button
                         key={label}
@@ -227,46 +263,6 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                       </div>
                     )}
                   </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-4 py-2">
-                  <span className="mr-1 font-mono text-[10px] tracking-[0.16em] text-muted-foreground">选图</span>
-                  {all.map((u, i) => {
-                    const on = sel.includes(u)
-                    return (
-                      <button
-                        key={u}
-                        type="button"
-                        title={on ? `第 ${i + 1} 张：点击排除` : `第 ${i + 1} 张：点击加入`}
-                        aria-pressed={on}
-                        onClick={() => setPicked((prev) => (on ? prev.filter((x) => x !== u) : [...prev, u]))}
-                        className={cn(
-                          'h-6 w-6 rounded-[2px] border font-mono text-[10px] tabular-nums transition-colors',
-                          on
-                            ? 'border-foreground bg-foreground text-background'
-                            : 'border-border text-muted-foreground hover:bg-secondary hover:text-foreground',
-                        )}
-                      >
-                        {String(i + 1).padStart(2, '0')}
-                      </button>
-                    )
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setPicked([...all])}
-                    className="ml-1 rounded-[2px] border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  >
-                    全选
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPicked((prev) => all.filter((u) => !prev.includes(u)))}
-                    className="rounded-[2px] border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  >
-                    反选
-                  </button>
-                  {use.length < all.length && (
-                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">只对比选中的 {use.length} 张</span>
-                  )}
                 </div>
                 {dense ? (
                   <div className="flex min-h-0 flex-1 flex-wrap content-start gap-2 overflow-y-auto p-3">
