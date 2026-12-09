@@ -33,6 +33,8 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
   const [dense, setDense] = useState(false)
   // 紧排时每张图的高度（dvh）；用户要求"紧排也要大一些"，默认定 46，可现场调
   const [denseH, setDenseH] = useState(46)
+  // 对比弹窗里勾选参与对比的样例（打开时默认全选）
+  const [picked, setPicked] = useState<string[]>([])
   const [diag, setDiag] = useState('')
   const cats = catTree?.[type] || (catError ? DEFAULT_CATS[type] : [])
 
@@ -145,7 +147,10 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                   <button
                     type="button"
                     title="并排放大对比这几张，标注各自的生成模型"
-                    onClick={() => setCompare({ samples: p.samples!, sampleModels: p.sampleModels, title: p.title })}
+                    onClick={() => {
+                      setCompare({ samples: p.samples!, sampleModels: p.sampleModels, title: p.title })
+                      setPicked([...(p.samples || [])])
+                    }}
                     className="flex h-[72px] w-[72px] flex-col items-center justify-center gap-1 rounded-[2px] border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
                   >
                     <ColumnsIcon className="size-4" />
@@ -165,8 +170,11 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
         <DialogContent className="max-w-[1400px] gap-0 border-border bg-card p-0 sm:max-w-[1400px]">
           {compare && (() => {
             // 按张数排布：列数固定成 1/2/3/4 列，图片高度按"行数"算，保证 12 张也不用滚动
-            const n = compare.samples.length
-            const cols = n <= 2 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4
+            const all = compare.samples
+            const sel = picked.filter((u) => all.includes(u))
+            const use = sel.length ? sel : all
+            const n = use.length
+            const cols = n <= 1 ? 1 : n <= 2 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4
             const rows = Math.ceil(n / cols)
             // 96dvh 里减去标题栏与内边距，再按行均分；每行多扣 7dvh 给两行标注（模型名独占一行），保证标注不被裁
             const imgDvh = Math.max(10, Math.min(62, Math.floor(90 / rows) - 7))
@@ -175,6 +183,9 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                 <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border py-2.5 pr-11 pl-4">
                   <span className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground">COMPARE</span>
                   <span className="text-sm font-semibold">多图对比 · {n} 张</span>
+                  {all.length > use.length && (
+                    <span className="font-mono text-[10px] text-muted-foreground">（共 {all.length} 张，已选 {use.length}）</span>
+                  )}
                   <span className="truncate text-xs text-muted-foreground">{compare.title}</span>
                   <div className="ml-auto flex items-center gap-1 self-center">
                     {([[false, '网格'], [true, '紧排']] as const).map(([value, label]) => (
@@ -217,9 +228,50 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                     )}
                   </div>
                 </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-4 py-2">
+                  <span className="mr-1 font-mono text-[10px] tracking-[0.16em] text-muted-foreground">选图</span>
+                  {all.map((u, i) => {
+                    const on = sel.includes(u)
+                    return (
+                      <button
+                        key={u}
+                        type="button"
+                        title={on ? `第 ${i + 1} 张：点击排除` : `第 ${i + 1} 张：点击加入`}
+                        aria-pressed={on}
+                        onClick={() => setPicked((prev) => (on ? prev.filter((x) => x !== u) : [...prev, u]))}
+                        className={cn(
+                          'h-6 w-6 rounded-[2px] border font-mono text-[10px] tabular-nums transition-colors',
+                          on
+                            ? 'border-foreground bg-foreground text-background'
+                            : 'border-border text-muted-foreground hover:bg-secondary hover:text-foreground',
+                        )}
+                      >
+                        {String(i + 1).padStart(2, '0')}
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setPicked([...all])}
+                    className="ml-1 rounded-[2px] border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    全选
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPicked((prev) => all.filter((u) => !prev.includes(u)))}
+                    className="rounded-[2px] border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    反选
+                  </button>
+                  {use.length < all.length && (
+                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">只对比选中的 {use.length} 张</span>
+                  )}
+                </div>
                 {dense ? (
                   <div className="flex min-h-0 flex-1 flex-wrap content-start gap-2 overflow-y-auto p-3">
-                    {compare.samples.map((u, i) => {
+                    {use.map((u) => {
+                      const i = all.indexOf(u)
                       const m = compare.sampleModels?.[u]
                       return (
                         <figure
@@ -248,7 +300,8 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                     className="grid min-h-0 flex-1 content-start items-start gap-2 overflow-y-auto p-3"
                     style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
                   >
-                    {compare.samples.map((u, i) => {
+                    {use.map((u) => {
+                      const i = all.indexOf(u)
                       const m = compare.sampleModels?.[u]
                       return (
                         <figure key={u} className="m-0 flex min-w-0 flex-col rounded-[2px] border border-border bg-background">
