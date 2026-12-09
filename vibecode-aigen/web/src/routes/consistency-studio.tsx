@@ -519,9 +519,9 @@ function AssetStudio() {
     if (pid === 'custom') return Array.from(new Set([p.customModel || p.model, model].filter(Boolean)))
     const pool = (p.modelPool ?? []).filter((id) => id && !hidden.includes(id))
     const base = pool.length ? pool : PROVIDER_META[pid].models.map((m) => m.value).filter((v) => v !== 'custom' && !hidden.includes(v))
-    return Array.from(new Set([...base, p.model, model].filter(Boolean)))
+    return Array.from(new Set([...base, p.model, model].filter((m) => m && !hidden.includes(m))))
   }, [apiConfig, pid, model])
-  const curModel = model || apiConfig.providers[pid].model || models[0] || ''
+  const curModel = models.includes(model) ? model : (models[0] || '')
   /** 任意厂商的候选模型（含自定义池 / 隐藏过滤），给「候选模型」行用 */
   const modelsOf = (p: ImageProviderId): string[] => {
     const cfg = apiConfig.providers[p]
@@ -529,7 +529,7 @@ function AssetStudio() {
     if (p === 'custom') return Array.from(new Set([cfg?.customModel || cfg?.model, model].filter(Boolean))) as string[]
     const pool = (cfg?.modelPool ?? []).filter((id) => id && !hidden.includes(id))
     const base = pool.length ? pool : (PROVIDER_META[p]?.models || []).map((m) => m.value).filter((v) => v !== 'custom' && !hidden.includes(v))
-    return Array.from(new Set([...base, cfg?.model].filter(Boolean))) as string[]
+    return Array.from(new Set([...base, cfg?.model].filter((m) => m && !hidden.includes(m)))) as string[]
   }
   const configuredPids = PROVIDERS.filter((x) => !!apiConfig.providers[x]?.apiKey)
   /** 形象探索默认模型阶梯（没手选模型时按张数取前 N 个）：1 豆包 / 2 +Gemini / 3 +千问 / 4 +可灵 / 5 +MiniMax */

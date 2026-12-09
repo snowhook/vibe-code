@@ -122,9 +122,9 @@ export function CustomStudio({ fixedMode }: { fixedMode: 'free' | 'structured' }
     const pool = inPool.length
       ? inPool
       : PROVIDER_META[pid].models.map((m) => m.value).filter((v) => v !== 'custom' && !hidden.includes(v))
-    return Array.from(new Set([...pool, p.model, model].filter(Boolean)))
+    return Array.from(new Set([...pool, p.model, model].filter((m) => m && !hidden.includes(m))))
   }, [apiConfig, pid, model])
-  const curModel = model || apiConfig.providers[pid].model || models[0] || ''
+  const curModel = models.includes(model) ? model : (models[0] || '')
 
   const structured = useMemo(() => assemblePrompt(values), [values])
   const [aiPrompt, setAiPrompt] = useState(() => String(readDraft(DRAFT_LS).aiPrompt ?? ''))

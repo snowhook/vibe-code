@@ -49,9 +49,10 @@ export function MultiPrompt() {
     if (pid === 'custom') return Array.from(new Set([p.customModel || p.model, model].filter(Boolean)))
     const pool = (p.modelPool ?? []).filter((id) => id && !hidden.includes(id))
     const base = pool.length ? pool : PROVIDER_META[pid].models.map((m) => m.value).filter((v) => v !== 'custom' && !hidden.includes(v))
-    return Array.from(new Set([...base, p.model, model].filter(Boolean)))
+    // 默认模型与上次选的模型也要过 hidden：删掉的错误型号不许再出现在下拉里
+    return Array.from(new Set([...base, p.model, model].filter((m) => m && !hidden.includes(m))))
   }, [apiConfig, pid, model])
-  const curModel = model || apiConfig.providers[pid].model || models[0] || ''
+  const curModel = models.includes(model) ? model : (models[0] || '')
 
   const addRow = () => setRows((r) => [...r, { id: batchId('row'), prompt: '', refs: [] }])
   const removeRow = (id: string) => setRows((r) => (r.length > 1 ? r.filter((x) => x.id !== id) : r))

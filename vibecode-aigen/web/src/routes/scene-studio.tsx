@@ -101,7 +101,7 @@ function SceneStudio() {
     if (pid === 'custom') return Array.from(new Set([p.customModel || p.model].filter(Boolean)))
     const pool = (p.modelPool ?? []).filter((id) => id && !hidden.includes(id))
     const base = pool.length ? pool : PROVIDER_META[pid].models.map((m) => m.value).filter((v) => v !== 'custom' && !hidden.includes(v))
-    return Array.from(new Set([...base, p.model].filter(Boolean)))
+    return Array.from(new Set([...base, p.model].filter((m) => m && !hidden.includes(m))))
   }
   const configured = (pid: ImageProviderId) => Boolean(apiConfig.providers[pid].apiKey?.trim())
   const selKeys = new Set(st.selected.map(keyOf))
@@ -148,7 +148,8 @@ function SceneStudio() {
     if (!text) return toast.error('先写提示词')
     if (!st.selected.length) return toast.error('至少勾选一个模型')
     if (running) return
-    const sels = st.selected
+    const sels = st.selected.filter((s) => modelsFor(s.pid).includes(s.model))
+    if (!sels.length) return toast.error('勾选的模型都已被移除，请重新勾选')
     const recipe = recipeFor(st.refs)
     const ids = sels.map((s) =>
       pushResult({ label: s.model, sublabel: PROVIDER_META[s.pid].name, prompt: text, provider: s.pid, model: s.model, status: 'pending', round: 'draft', level: 1 }),

@@ -1,5 +1,6 @@
 /// 批量子模块①：多模型对比生成。同一提示词+参考图发给多个模型各出一张并排对比。
 /// 支持「一键预设（各已配置厂商的默认模型）」+「完全自主勾选多厂商多模型」。
+import { useEffect } from 'react'
 import { LoaderIcon, SparklesIcon, WandSparklesIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -42,11 +43,24 @@ export function ModelCompare() {
     if (pid === 'custom') return Array.from(new Set([p.customModel || p.model].filter(Boolean)))
     const pool = (p.modelPool ?? []).filter((id) => id && !hidden.includes(id))
     const base = pool.length ? pool : PROVIDER_META[pid].models.map((m) => m.value).filter((v) => v !== 'custom' && !hidden.includes(v))
-    return Array.from(new Set([...base, p.model].filter(Boolean)))
+    // 默认模型也要过 hidden：否则在设置里删掉的错误型号会一直挂在清单第一位
+    return Array.from(new Set([...base, p.model].filter((m) => m && !hidden.includes(m))))
   }
   const configured = (pid: ImageProviderId) => Boolean(apiConfig.providers[pid].apiKey?.trim())
   const selKeys = new Set(selected.map(keyOf))
   const toggle = (s: Sel) => setSelected((prev) => prev.some((x) => keyOf(x) === keyOf(s)) ? prev.filter((x) => keyOf(x) !== keyOf(s)) : [...prev, s])
+
+  // 已选里如果有模型已经被删掉/隐藏（设置页里清掉的错误型号），自动从选择里剔除，
+  // 否则它会一直留在「生成清单」里继续跑。
+  useEffect(() => {
+    if (!selected.length) return
+    const keep = selected.filter((s) => modelsFor(s.pid).includes(s.model))
+    if (keep.length !== selected.length) {
+      setSelected(keep)
+      toast.info(`已移除 ${selected.length - keep.length} 个已失效的模型`, { duration: 4000 })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiConfig, selected])
 
   const preset = () => {
     const picks: Sel[] = []
