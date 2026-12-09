@@ -134,6 +134,7 @@ def init():
                     identity_thumb TEXT,
                     cover          TEXT,
                     cover_thumb    TEXT,
+                    cover_from     TEXT,
                     ver            INTEGER NOT NULL DEFAULT 1,
                     updated_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
@@ -215,6 +216,12 @@ def init():
                 conn.execute('ALTER TABLE characters ADD COLUMN profile_json TEXT')
             if 'project_id' not in ccols:
                 conn.execute('ALTER TABLE characters ADD COLUMN project_id TEXT')
+            if 'cover_from' not in ccols:
+                conn.execute('ALTER TABLE characters ADD COLUMN cover_from TEXT')
+            # 旧数据回填：升级前的锚点都是定妆照路径
+            conn.execute("UPDATE characters SET cover_from='base' "
+                         "WHERE cover IS NOT NULL AND cover<>'' "
+                         "AND (cover_from IS NULL OR cover_from='')")
             if conn.execute('SELECT COUNT(*) FROM projects').fetchone()[0] == 0:
                 conn.execute('INSERT INTO projects(id,ts,name,descr) VALUES(?,?,?,?)',
                              ('proj-default', _now_ms(), '默认项目', '自动创建：容纳升级前的既有角色'))
@@ -363,10 +370,11 @@ def _list_table(table, limit, offset, order='ts DESC', where=None, where_params=
         items = []
         for r in rows:
             d = _row_to_dict(r)
-            for jk in ('values_json', 'refs_json', 'tags_json', 'samples_json', 'focus_json', 'profile_json'):
+            for jk, out in (('values_json', 'values'), ('refs_json', 'refs'), ('tags_json', 'tags'),
+                            ('samples_json', 'samples'), ('focus_json', 'focus'),
+                            ('profile_json', 'profile'), ('sample_models_json', 'sampleModels')):
                 if jk in d:
-                    base = jk[:-5]
-                    d[base] = _jload(d.pop(jk), None)
+                    d[out] = _jload(d.pop(jk), None)
             items.append(d)
         return {'ok': True, 'items': items, 'total': total, 'limit': limit, 'offset': offset}
     finally:
@@ -379,7 +387,7 @@ def _upsert_row_conn(conn, table, pk, obj, expected_ver=None):
         'vault': ['ts', 'image', 'thumb', 'prompt', 'provider', 'model', 'studio', 'favorite', 'arch', 'project', 'kind', 'tag'],
         'records': ['ts', 'name', 'mode', 'prompt', 'last_image'],
         'prompts': ['type', 'title', 'text', 'favorite', 'ts', 'cat', 'sub'],
-        'characters': ['ts', 'name', 'descr', 'identity', 'identity_thumb', 'cover', 'cover_thumb', 'project_id'],
+        'characters': ['ts', 'name', 'descr', 'identity', 'identity_thumb', 'cover', 'cover_thumb', 'cover_from', 'project_id'],
         'asset_images': ['character_id', 'category', 'label', 'url', 'thumb', 'prompt', 'provider', 'model', 'ts'],
         'projects': ['ts', 'name', 'descr', 'cover', 'cover_thumb'],
         'scene_items': ['ts', 'image', 'thumb', 'prompt', 'provider', 'model', 'project', 'project_id', 'prop', 'kind'],
@@ -387,7 +395,7 @@ def _upsert_row_conn(conn, table, pk, obj, expected_ver=None):
     jcols = {
         'vault': {'values': 'values_json', 'focus': 'focus_json'},
         'records': {'values': 'values_json', 'refs': 'refs_json'},
-        'prompts': {'tags': 'tags_json', 'samples': 'samples_json'},
+        'prompts': {'tags': 'tags_json', 'samples': 'samples_json', 'sampleModels': 'sample_models_json'},
         'characters': {'profile': 'profile_json'},
         'asset_images': {},
         'projects': {},
@@ -433,9 +441,11 @@ def _patch_row(table, pk, val, body):
             if r is None:
                 return 404, {'ok': False, 'error': 'not found'}
             existing = _row_to_dict(r)
-            for jk in ('values_json', 'refs_json', 'tags_json', 'samples_json', 'focus_json'):
+            for jk, out in (('values_json', 'values'), ('refs_json', 'refs'), ('tags_json', 'tags'),
+                            ('samples_json', 'samples'), ('focus_json', 'focus'),
+                            ('sample_models_json', 'sampleModels')):
                 if jk in existing:
-                    existing[jk[:-5]] = _jload(existing.pop(jk), None)
+                    existing[out] = _jload(existing.pop(jk), None)
             merged = {**existing, **body, pk: val}
             res = _upsert_row_conn(conn, table, pk, merged, body.get('expected_ver'))
             conn.commit()
