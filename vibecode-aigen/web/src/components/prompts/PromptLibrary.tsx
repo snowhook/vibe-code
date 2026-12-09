@@ -31,6 +31,8 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
   const [zoom, setZoom] = useState<{ url: string; model?: string; title?: string } | null>(null)
   const [compare, setCompare] = useState<{ samples: string[]; sampleModels?: Record<string, string>; title: string } | null>(null)
   const [dense, setDense] = useState(false)
+  // 紧排时每张图的高度（dvh）；用户要求"紧排也要大一些"，默认定 46，可现场调
+  const [denseH, setDenseH] = useState(46)
   const [diag, setDiag] = useState('')
   const cats = catTree?.[type] || (catError ? DEFAULT_CATS[type] : [])
 
@@ -192,6 +194,27 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                         {label}
                       </button>
                     ))}
+                    {dense && (
+                      <div className="ml-1 flex items-center gap-1">
+                        <button
+                          type="button"
+                          title="缩小"
+                          onClick={() => setDenseH((h) => Math.max(24, h - 6))}
+                          className="rounded-[2px] border border-border px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        >
+                          −
+                        </button>
+                        <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{denseH}</span>
+                        <button
+                          type="button"
+                          title="放大"
+                          onClick={() => setDenseH((h) => Math.min(76, h + 6))}
+                          className="rounded-[2px] border border-border px-1.5 py-0.5 font-mono text-[11px] leading-none text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
                 {dense ? (
@@ -201,7 +224,8 @@ export function PromptLibrary({ type, initialCat }: { type: PromptType; initialC
                       return (
                         <figure
                           key={u}
-                          className="relative m-0 h-[30dvh] shrink-0 overflow-hidden rounded-[2px] border border-border bg-background"
+                          className="relative m-0 shrink-0 overflow-hidden rounded-[2px] border border-border bg-background"
+                          style={{ height: `${denseH}dvh` }}
                         >
                           <button
                             type="button"
