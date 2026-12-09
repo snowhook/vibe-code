@@ -105,7 +105,6 @@ export function ModelCompare() {
       <div className="glass-card rounded-[2px] border p-3">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">提示词（所有模型共用）</span>
-          <BatchSizeSelect value={size} onChange={setSize} />
         </div>
         <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder="写一段提示词，下面勾选的每个模型都会用它各出一张…" className="text-xs" />
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -124,6 +123,9 @@ export function ModelCompare() {
           {selected.length > 0 && (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => setSelected([])}>清空选择</Button>
           )}
+        </div>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <BatchSizeSelect value={size} onChange={setSize} />
         </div>
         <div className="flex flex-col gap-2.5">
           {PROVIDERS.map((pid) => {

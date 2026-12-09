@@ -99,7 +99,6 @@ export function MultiPrompt() {
       <div className="glass-card rounded-[2px] border p-3">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">出图模型（所有提示词共用）</span>
-          <BatchSizeSelect value={size} onChange={setSize} />
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <select className="h-8 rounded-md border border-input bg-transparent px-2 text-xs sm:w-44" value={pid} onChange={(e) => { setPid(e.target.value as ImageProviderId); setModel('') }}>
@@ -108,6 +107,9 @@ export function MultiPrompt() {
           <select className="h-8 flex-1 rounded-md border border-input bg-transparent px-2 text-xs" value={curModel} onChange={(e) => setModel(e.target.value)}>
             {(models.length ? models : ['']).map((m) => <option key={m} value={m}>{m || '（设置页填模型 ID）'}</option>)}
           </select>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <BatchSizeSelect value={size} onChange={setSize} />
         </div>
       </div>
 
